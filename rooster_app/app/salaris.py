@@ -7,6 +7,8 @@ samengevoegd.
 De bedragen volgen de cao Doe-het-zelfbranche 2026-2027: uurloon, toeslag
 op bijzondere uren, overwerk boven 9 uur per dag of gemiddeld 40 uur per
 week, en bij all-in het uitbetaalde verlof plus 8% vakantiegeld daarover.
+Het uurloon uit de schaal hangt van de datum af: tot en met 2026 de tabel
+van 1 juli 2026, vanaf 1 januari 2027 de tabel van die dag.
 Een periode met vast maandloon betaalt de contracturen (weekuren × 52/12)
 maal het uurloon, en uren erboven tegen het gewone uurloon tot de
 overwerkgrens. Opgebouwd vakantiegeld blijft een reservering: het staat
@@ -54,15 +56,29 @@ _BIJZONDER = {
 }
 
 # Cao Doe-het-zelfbranche, lonen per 1 juli 2026. Publieke schaalbedragen.
+# Tot en met 31 december 2026 blijven deze gelden, ook voor maanden vóór juli,
+# zodat een herberekende oude maand niet verschuift.
 # https://www.fnv.nl/getmedia/5ab70fbb-60c4-4009-b7a8-b45529f19094/1040-doe-het-zelfbranche-cao-01-07-2026-tm-30-06-2027-v11082026.pdf
-_SCHAAL_1 = {19: Decimal("8.99"), 20: Decimal("11.99"), 21: Decimal("14.99")}
-_SCHAAL_2_LEEFTIJD = {19: Decimal("9.18"), 20: Decimal("12.24"), 21: Decimal("15.30")}
-_SCHAAL_2_TREDE = {1: Decimal("15.42"), 2: Decimal("15.54"), 3: Decimal("15.66")}
+_SCHAAL_1_2026 = {19: Decimal("8.99"), 20: Decimal("11.99"), 21: Decimal("14.99")}
+_SCHAAL_2_LEEFTIJD_2026 = {19: Decimal("9.18"), 20: Decimal("12.24"), 21: Decimal("15.30")}
+_SCHAAL_2_TREDE_2026 = {1: Decimal("15.42"), 2: Decimal("15.54"), 3: Decimal("15.66")}
+
+# Per 1 januari 2027: schaal 1 is het wettelijk minimumuurloon. Schaal 2 ligt
+# daar 2,1% boven, afgerond op centen. 13,38 × 1,021 = 13,66; 15,29 × 1,021
+# = 15,61. De treden van schaal 2 blijven nominaal € 0,12.
+INGANG_CAO_2027 = date(2027, 1, 1)
+_SCHAAL_1_2027 = {19: Decimal("11.47"), 20: Decimal("13.38"), 21: Decimal("15.29")}
+_SCHAAL_2_LEEFTIJD_2027 = {19: Decimal("11.71"), 20: Decimal("13.66"), 21: Decimal("15.61")}
+_SCHAAL_2_TREDE_2027 = {1: Decimal("15.73"), 2: Decimal("15.85"), 3: Decimal("15.97")}
 
 BRONNEN = (
     (
         "Cao Doe-het-zelfbranche, 1 juli 2026 tot en met 30 juni 2027",
         "https://www.fnv.nl/getmedia/5ab70fbb-60c4-4009-b7a8-b45529f19094/1040-doe-het-zelfbranche-cao-01-07-2026-tm-30-06-2027-v11082026.pdf",
+    ),
+    (
+        "Wettelijk minimumloon per 1 januari 2027",
+        "https://www.rijksoverheid.nl/themas/werk/minimumloon/bedragen-minimumloon/bedragen-minimumloon-2027",
     ),
     (
         "Pensioenfonds Detailhandel, premieoverzicht 2026",
@@ -302,30 +318,83 @@ def uurloon_van(perioden: list[Periode], periode: Periode) -> Decimal | None:
     return _eerder_uurloon(perioden, periode)
 
 
-def cao_uurloon(geboortedatum: date | None, schaal: str, jaar: int, maand: int) -> Decimal | None:
-    """Uurloon uit de schaal voor deze kalendermaand.
+def _schalen_op(dag: date) -> tuple[dict, dict, dict]:
+    if dag >= INGANG_CAO_2027:
+        return _SCHAAL_1_2027, _SCHAAL_2_LEEFTIJD_2027, _SCHAAL_2_TREDE_2027
+    return _SCHAAL_1_2026, _SCHAAL_2_LEEFTIJD_2026, _SCHAAL_2_TREDE_2026
 
-    De stap gaat in voor de hele maand van de verjaardag. We vergelijken
-    alleen de maand, zodat 29 februari ook in een jaar zonder die dag in
-    februari verspringt. Na 21 jaar telt schaal 2 functiejaren, met trede 3
-    als plafond. Schaal 1 heeft geen treden.
+
+def _verjaardag_in_jaar(geboren: date, jaar: int) -> date:
+    try:
+        return date(jaar, geboren.month, geboren.day)
+    except ValueError:
+        # 29 februari bestaat niet elk jaar. Dan telt 28 februari als de dag.
+        return date(jaar, 2, 28)
+
+
+def _leeftijd_voor_cao(geboortedatum: date, jaar: int, maand: int, dag: int | None) -> int:
+    """Leeftijd waarmee de schaal rekent.
+
+    Tot en met 2026 telt de hele maand van de verjaardag, zoals de eerdere
+    maanden al deden. Vanaf 2027 telt de dag zelf, zodat een verjaardag
+    midden in de maand de dagen ervoor op het oude tarief laat.
+    """
+    peil = date(jaar, maand, dag or 1)
+    if dag is None or peil < INGANG_CAO_2027:
+        leeftijd = jaar - geboortedatum.year
+        if maand < geboortedatum.month:
+            leeftijd -= 1
+        return leeftijd
+    leeftijd = jaar - geboortedatum.year
+    if peil < _verjaardag_in_jaar(geboortedatum, jaar):
+        leeftijd -= 1
+    return leeftijd
+
+
+def cao_uurloon(
+    geboortedatum: date | None,
+    schaal: str,
+    jaar: int,
+    maand: int,
+    dag: int | None = None,
+) -> Decimal | None:
+    """Uurloon uit de schaal voor deze kalendermaand, of voor één dag.
+
+    Zonder dag blijft de leeftijdsstap tot en met 2026 de hele maand van
+    de verjaardag. Met een dag vanaf 2027 telt die dag. Na 21 jaar telt
+    schaal 2 functiejaren, met trede 3 als plafond. Schaal 1 heeft geen
+    treden. De tabel volgt de datum: tot 2027 die van juli 2026, daarna
+    die van 1 januari 2027.
     """
     if geboortedatum is None or schaal not in ("1", "2"):
         return None
-    leeftijd = jaar - geboortedatum.year
-    if maand < geboortedatum.month:
-        leeftijd -= 1
+    peil = date(jaar, maand, dag or 1)
+    schaal_1, schaal_2_leeftijd, schaal_2_trede = _schalen_op(peil)
+    leeftijd = _leeftijd_voor_cao(geboortedatum, jaar, maand, dag)
     if schaal == "1":
         if leeftijd < 19:
             return None
         if leeftijd >= 21:
-            return _SCHAAL_1[21]
-        return _SCHAAL_1.get(leeftijd)
+            return schaal_1[21]
+        return schaal_1.get(leeftijd)
     if leeftijd < 19:
         return None
     if leeftijd <= 21:
-        return _SCHAAL_2_LEEFTIJD[leeftijd]
-    return _SCHAAL_2_TREDE[min(leeftijd - 21, 3)]
+        return schaal_2_leeftijd[leeftijd]
+    return schaal_2_trede[min(leeftijd - 21, 3)]
+
+
+def uurloon_voor_dag(
+    perioden: list[Periode],
+    periode: Periode,
+    dag: date,
+    geboortedatum: date | None = None,
+    loonschaal: str = "",
+) -> tuple[Decimal | None, str]:
+    """Hetzelfde als uurloon_voor_maand, maar voor één kalenderdag."""
+    return uurloon_voor_maand(
+        perioden, periode, dag.year, dag.month, geboortedatum, loonschaal, dag=dag.day
+    )
 
 
 def uurloon_voor_maand(
@@ -335,12 +404,22 @@ def uurloon_voor_maand(
     maand: int,
     geboortedatum: date | None = None,
     loonschaal: str = "",
+    dag: int | None = None,
 ) -> tuple[Decimal | None, str]:
-    """Ingevuld uurloon wint. Anders de schaal, en pas daarna de vorige periode."""
+    """Ingevuld uurloon wint. Anders de schaal, en pas daarna de vorige periode.
+
+    Zonder dag, vanaf 2027, geldt het tarief van de laatste dag van de
+    maand. Een gemengde maand splitst het overzicht zelf per dag.
+    """
     if periode.uurloon is not None:
         return periode.uurloon, "periode"
     if loonschaal in ("1", "2"):
-        cao = cao_uurloon(geboortedatum, loonschaal, jaar, maand)
+        peildag = dag
+        if peildag is None and date(jaar, maand, 1) >= INGANG_CAO_2027:
+            from datums import dagen_in_maand
+
+            peildag = dagen_in_maand(jaar, maand)
+        cao = cao_uurloon(geboortedatum, loonschaal, jaar, maand, peildag)
         if cao is not None:
             return cao, "cao"
     geerfd = _eerder_uurloon(perioden, periode)
@@ -490,6 +569,7 @@ def overwerk_uit_diensten(
     periode: Periode,
     jaar: int,
     maand: int,
+    alleen_dagen: set[date] | None = None,
 ) -> tuple[Decimal, Decimal]:
     """(uren à het eerste percentage, uren à het percentage daarna).
 
@@ -504,6 +584,10 @@ def overwerk_uit_diensten(
 
     Een afgesloten maand roept dit niet aan. MyManus levert daar één
     toeslaggetal, zonder uitsplitsing naar overwerk.
+
+    `alleen_dagen` beperkt de uitkomst tot die dagen. De weektelling zelf
+    blijft over alle diensten van het contract lopen, anders zou een
+    tariefwissel midden in de week het overwerk laten verdwijnen.
     """
     if not periode.overwerk:
         return Decimal(0), Decimal(0)
@@ -574,14 +658,33 @@ def overwerk_uit_diensten(
         # De meeste minuten winnen. Bij gelijk hoort de week bij de latere maand.
         return max(verdeling.items(), key=lambda item: (item[1], item[0]))[0]
 
+    def dag_telt(dag: date) -> bool:
+        if (dag.year, dag.month) != (jaar, maand):
+            return False
+        return alleen_dagen is None or dag in alleen_dagen
+
+    def week_hoort_bij_dagen(week: tuple[int, int]) -> bool:
+        if alleen_dagen is None:
+            return True
+        maandag = date.fromisocalendar(week[0], week[1], 1)
+        dagen = [
+            maandag + timedelta(days=offset)
+            for offset in range(7)
+            if (maandag + timedelta(days=offset)).year == jaar
+            and (maandag + timedelta(days=offset)).month == maand
+        ]
+        if not dagen:
+            return False
+        return max(dagen) in alleen_dagen
+
     eerste_min = 0
     daarna_min = 0
     for dag, minuten in dag_eerste.items():
-        if (dag.year, dag.month) == (jaar, maand):
+        if dag_telt(dag):
             eerste_min += minuten
             daarna_min += dag_daarna[dag]
     for week, minuten in toekenning.items():
-        if minuten <= 0 or hoort_bij(week) != (jaar, maand):
+        if minuten <= 0 or hoort_bij(week) != (jaar, maand) or not week_hoort_bij_dagen(week):
             continue
         eerste = min(eerste_grens, minuten)
         eerste_min += eerste
@@ -639,6 +742,10 @@ class Deel:
     all_in: bool
     plusmin_manus: Decimal | None
     toeslag_in_tijd: bool = False
+    # Als het tarief midden in de maand wisselt: per stuk vanaf, tot, loon,
+    # uren, dagen en het salarisbedrag van dat stuk. Leeg bij één tarief.
+    loon_delen: tuple = ()
+    extra_bedrag_gemengd: Decimal | None = None
 
     @property
     def plusmin(self) -> Decimal:
@@ -648,6 +755,8 @@ class Deel:
 
     @property
     def extra_bedrag(self) -> Decimal:
+        if self.extra_bedrag_gemengd is not None:
+            return self.extra_bedrag_gemengd
         if self.uurloon is None:
             return Decimal(0)
         return geld(self.extra_uren * self.uurloon)
@@ -708,6 +817,137 @@ def contracturen_per_maand(periode: Periode) -> Decimal:
     return rond_uren(periode.uren_per_week * Decimal(52) / Decimal(12))
 
 
+def _contract_per_stuk(contracturen: Decimal, stukken: list[dict], dagen_maand: int) -> list[Decimal]:
+    """Contracturen naar rato van de kalenderdagen. Het laatste stuk krijgt de rest."""
+    uit = []
+    rest = contracturen
+    for index, stuk in enumerate(stukken):
+        if index == len(stukken) - 1:
+            uit.append(rest)
+            continue
+        deel = rond_uren(contracturen * Decimal(stuk["dagen"]) / Decimal(dagen_maand))
+        uit.append(deel)
+        rest = rond_uren(rest - deel)
+    return uit
+
+
+def _gemengde_bedragen(periode: Periode, contracturen: Decimal, stukken: list[dict], werk_jaar: int, werk_maand: int):
+    """Salaris, toeslag, flex en overwerk als het uurloon in de maand wisselt."""
+    from datums import dagen_in_maand
+
+    dagen_maand = dagen_in_maand(werk_jaar, werk_maand)
+    contract_stukken = _contract_per_stuk(contracturen, stukken, dagen_maand)
+    telling = rond_uren(sum((_dec(stuk["uren"]) + _dec(stuk.get("verlof_uren") or 0) for stuk in stukken), Decimal(0)))
+    boven_contract = periode.vast_maandloon and telling > contracturen
+    onder_contract = periode.vast_maandloon and telling <= contracturen
+
+    loon_delen = []
+    salaris = Decimal(0)
+    basis_bedrag = Decimal(0)
+    extra_uren = Decimal(0)
+    extra_bedrag = Decimal(0)
+    toeslag_per_pct: dict[Decimal, list] = {}
+    flex_uren = Decimal(0)
+    flex_bedrag = Decimal(0)
+    uren_125 = Decimal(0)
+    uren_150 = Decimal(0)
+    overwerk_125_bedrag = Decimal(0)
+    overwerk_150_bedrag = Decimal(0)
+    premie_125 = max(Decimal(0), periode.overwerk_eerste_percentage - Decimal(100))
+    premie_150 = max(Decimal(0), periode.overwerk_daarna_percentage - Decimal(100))
+
+    for stuk, stuk_contract in zip(stukken, contract_stukken):
+        loon = stuk["uurloon"]
+        uren = rond_uren(_dec(stuk["uren"]))
+        verlof = rond_uren(_dec(stuk.get("verlof_uren") or 0))
+        stuk_telling = rond_uren(uren + verlof)
+        if not periode.vast_maandloon:
+            stuk_basis = geld(uren * loon)
+            stuk_extra_uren = Decimal(0)
+            stuk_extra_bedrag = Decimal(0)
+            stuk_salaris = stuk_basis
+        elif onder_contract:
+            # Onder het contract betaalt elke kalenderdag zijn eigen tarief.
+            stuk_basis = geld(stuk_contract * loon)
+            stuk_extra_uren = Decimal(0)
+            stuk_extra_bedrag = Decimal(0)
+            stuk_salaris = stuk_basis
+        else:
+            # Boven het contract: de gewerkte uren van dit stuk tegen dít tarief.
+            # Het contract zelf zit in die uren; extra is het overschot van de maand.
+            stuk_basis = geld(stuk_contract * loon)
+            stuk_salaris = geld(stuk_telling * loon)
+            stuk_extra_uren = rond_uren(max(Decimal(0), stuk_telling - stuk_contract))
+            stuk_extra_bedrag = geld(stuk_salaris - stuk_basis)
+        basis_bedrag += stuk_basis
+        salaris += stuk_salaris
+        extra_uren += stuk_extra_uren
+        extra_bedrag += stuk_extra_bedrag
+        for toeslag_uren, percentage in stuk.get("toeslagen") or []:
+            toeslag_uren = rond_uren(_dec(toeslag_uren))
+            percentage = _dec(percentage)
+            if toeslag_uren <= 0 or percentage <= 0:
+                continue
+            bedrag = geld(toeslag_uren * loon * percentage / Decimal(100))
+            huidig = toeslag_per_pct.setdefault(percentage, [Decimal(0), Decimal(0)])
+            huidig[0] += toeslag_uren
+            huidig[1] += bedrag
+        if periode.all_in and periode.flex_verlof_percentage > 0:
+            stuk_flex = rond_uren(uren * periode.flex_verlof_percentage / Decimal(100))
+            flex_uren += stuk_flex
+            flex_bedrag += geld(stuk_flex * loon)
+        overwerk = stuk.get("overwerk_uren") or (Decimal(0), Decimal(0))
+        stuk_125 = rond_uren(_dec(overwerk[0]))
+        stuk_150 = rond_uren(_dec(overwerk[1]))
+        uren_125 += stuk_125
+        uren_150 += stuk_150
+        overwerk_125_bedrag += geld(stuk_125 * loon * premie_125 / Decimal(100))
+        overwerk_150_bedrag += geld(stuk_150 * loon * premie_150 / Decimal(100))
+        loon_delen.append({
+            "vanaf": stuk["vanaf"],
+            "tot": stuk["tot"],
+            "uurloon": loon,
+            "uren": uren,
+            "verlof_uren": verlof,
+            "dagen": stuk["dagen"],
+            "contracturen": stuk_contract if periode.vast_maandloon else Decimal(0),
+            "salaris": stuk_salaris,
+        })
+
+    toeslag_regels = [
+        (rond_uren(uren), percentage, geld(bedrag))
+        for percentage, (uren, bedrag) in sorted(toeslag_per_pct.items())
+        if uren > 0
+    ]
+    if periode.vast_maandloon and not boven_contract:
+        extra_uren = Decimal(0)
+        extra_bedrag = Decimal(0)
+        pensioen_uren = contracturen
+    elif periode.vast_maandloon:
+        extra_uren = rond_uren(max(Decimal(0), telling - contracturen))
+        pensioen_uren = rond_uren(contracturen + extra_uren)
+    else:
+        extra_uren = Decimal(0)
+        extra_bedrag = Decimal(0)
+        pensioen_uren = rond_uren(sum((_dec(stuk["uren"]) for stuk in stukken), Decimal(0)))
+    return {
+        "salaris": geld(salaris),
+        "basis_bedrag": geld(basis_bedrag),
+        "extra_uren": extra_uren,
+        "extra_bedrag": geld(extra_bedrag),
+        "pensioen_uren": pensioen_uren,
+        "toeslag_regels": toeslag_regels,
+        "flex_uren": rond_uren(flex_uren),
+        "flex_bedrag": geld(flex_bedrag),
+        "uren_125": rond_uren(uren_125),
+        "uren_150": rond_uren(uren_150),
+        "overwerk_125_bedrag": geld(overwerk_125_bedrag),
+        "overwerk_150_bedrag": geld(overwerk_150_bedrag),
+        "loon_delen": tuple(loon_delen),
+        "uurloon": stukken[-1]["uurloon"],
+    }
+
+
 def deel_uit_uren(
     werk_jaar: int,
     werk_maand: int,
@@ -724,6 +964,7 @@ def deel_uit_uren(
     overwerk_uren: tuple[Decimal, Decimal] = (Decimal(0), Decimal(0)),
     geboortedatum: date | None = None,
     loonschaal: str = "",
+    loonstukken: list[dict] | None = None,
 ) -> Deel:
     """Reken een werkmaand (of een stuk ervan) door alsof de uren vaststaan.
 
@@ -731,17 +972,29 @@ def deel_uit_uren(
     waarover de toeslag wordt berekend, niet de toeslag zelf: 8 uur à
     50% geeft een half uurloon extra. `verlof_uren` tellen mee in plus/min
     en, bij vast maandloon, in de uren boven het contract.
+
+    `loonstukken` is gevuld als het cao-tarief midden in de maand wisselt.
+    Elk stuk heeft eigen uren en een eigen uurloon; de loonheffing blijft
+    over het maandloon als geheel.
     """
     # `dagen` blijft in de aanroep staan. De contracturen zijn weekuren × 52/12
-    # en hangen niet meer af van het aantal dagen in de maand.
+    # en hangen niet meer af van het aantal dagen in de maand, behalve als
+    # loonstukken de maand naar rato over de tarieven verdelen.
     del dagen
-    loon, bron = uurloon_voor_maand(
-        perioden, periode, werk_jaar, werk_maand, geboortedatum, loonschaal
-    )
     contracturen = contracturen_per_maand(periode)
     uren = rond_uren(_dec(uren))
     verlof_uren = rond_uren(_dec(verlof_uren))
     tabellen_jaar, _tabel = tabellen_voor(werk_jaar)
+    gemengd = None
+    if loonstukken and len({stuk["uurloon"] for stuk in loonstukken}) > 1:
+        gemengd = _gemengde_bedragen(periode, contracturen, loonstukken, werk_jaar, werk_maand)
+        loon, bron = gemengd["uurloon"], "cao"
+        uren = rond_uren(sum((_dec(stuk["uren"]) for stuk in loonstukken), Decimal(0)))
+        verlof_uren = rond_uren(sum((_dec(stuk.get("verlof_uren") or 0) for stuk in loonstukken), Decimal(0)))
+    else:
+        loon, bron = uurloon_voor_maand(
+            perioden, periode, werk_jaar, werk_maand, geboortedatum, loonschaal
+        )
 
     leeg = dict(
         naam=periode.naam,
@@ -787,46 +1040,64 @@ def deel_uit_uren(
             **leeg,
         )
 
-    if periode.vast_maandloon:
-        # Het maandloon staat vast. Minuren blijven een saldo, ze gaan niet
-        # van het loon af. Uren boven het contract, verlof meegerekend, wel.
-        telling = rond_uren(uren + verlof_uren)
-        extra_uren = rond_uren(max(Decimal(0), telling - contracturen))
-        basis_bedrag = geld(contracturen * loon)
-        salaris = geld(basis_bedrag + geld(extra_uren * loon))
-        pensioen_uren = rond_uren(contracturen + extra_uren)
+    extra_bedrag_gemengd = None
+    loon_delen = ()
+    if gemengd is not None:
+        extra_uren = gemengd["extra_uren"]
+        extra_bedrag_gemengd = gemengd["extra_bedrag"]
+        basis_bedrag = gemengd["basis_bedrag"]
+        salaris = gemengd["salaris"]
+        pensioen_uren = gemengd["pensioen_uren"]
+        toeslag_regels = gemengd["toeslag_regels"]
+        flex_uren = gemengd["flex_uren"]
+        flex_bedrag = gemengd["flex_bedrag"]
+        uren_125 = gemengd["uren_125"]
+        uren_150 = gemengd["uren_150"]
+        overwerk_125_bedrag = gemengd["overwerk_125_bedrag"]
+        overwerk_150_bedrag = gemengd["overwerk_150_bedrag"]
+        overwerk_bedrag = geld(overwerk_125_bedrag + overwerk_150_bedrag)
+        loon_delen = gemengd["loon_delen"]
     else:
-        extra_uren = Decimal(0)
-        basis_bedrag = geld(uren * loon)
-        salaris = basis_bedrag
-        pensioen_uren = uren
-    toeslag_regels = []
-    for toeslag_uren, percentage in toeslagen:
-        toeslag_uren = rond_uren(_dec(toeslag_uren))
-        percentage = _dec(percentage)
-        if toeslag_uren <= 0 or percentage <= 0:
-            continue
-        bedrag = geld(toeslag_uren * loon * percentage / Decimal(100))
-        toeslag_regels.append((toeslag_uren, percentage, bedrag))
+        if periode.vast_maandloon:
+            # Het maandloon staat vast. Minuren blijven een saldo, ze gaan niet
+            # van het loon af. Uren boven het contract, verlof meegerekend, wel.
+            telling = rond_uren(uren + verlof_uren)
+            extra_uren = rond_uren(max(Decimal(0), telling - contracturen))
+            basis_bedrag = geld(contracturen * loon)
+            salaris = geld(basis_bedrag + geld(extra_uren * loon))
+            pensioen_uren = rond_uren(contracturen + extra_uren)
+        else:
+            extra_uren = Decimal(0)
+            basis_bedrag = geld(uren * loon)
+            salaris = basis_bedrag
+            pensioen_uren = uren
+        toeslag_regels = []
+        for toeslag_uren, percentage in toeslagen:
+            toeslag_uren = rond_uren(_dec(toeslag_uren))
+            percentage = _dec(percentage)
+            if toeslag_uren <= 0 or percentage <= 0:
+                continue
+            bedrag = geld(toeslag_uren * loon * percentage / Decimal(100))
+            toeslag_regels.append((toeslag_uren, percentage, bedrag))
 
-    if periode.all_in and periode.flex_verlof_percentage > 0:
-        flex_uren = rond_uren(uren * periode.flex_verlof_percentage / Decimal(100))
-        flex_bedrag = geld(flex_uren * loon)
-    else:
-        flex_uren = Decimal(0)
-        flex_bedrag = Decimal(0)
+        if periode.all_in and periode.flex_verlof_percentage > 0:
+            flex_uren = rond_uren(uren * periode.flex_verlof_percentage / Decimal(100))
+            flex_bedrag = geld(flex_uren * loon)
+        else:
+            flex_uren = Decimal(0)
+            flex_bedrag = Decimal(0)
 
-    # Vakantiegeld over het uurloon plus het uitbetaalde verlof, niet over de
-    # toeslag en niet over de overwerktoeslag. Die zitten wel in het bruto.
-    uren_125 = rond_uren(_dec(overwerk_uren[0]))
-    uren_150 = rond_uren(_dec(overwerk_uren[1]))
-    # 125% en 150% zijn het totaal. Het uur is al betaald, dus alleen het
-    # stuk boven de 100% komt erbij.
-    premie_125 = max(Decimal(0), periode.overwerk_eerste_percentage - Decimal(100))
-    premie_150 = max(Decimal(0), periode.overwerk_daarna_percentage - Decimal(100))
-    overwerk_125_bedrag = geld(uren_125 * loon * premie_125 / Decimal(100))
-    overwerk_150_bedrag = geld(uren_150 * loon * premie_150 / Decimal(100))
-    overwerk_bedrag = geld(overwerk_125_bedrag + overwerk_150_bedrag)
+        # Vakantiegeld over het uurloon plus het uitbetaalde verlof, niet over de
+        # toeslag en niet over de overwerktoeslag. Die zitten wel in het bruto.
+        uren_125 = rond_uren(_dec(overwerk_uren[0]))
+        uren_150 = rond_uren(_dec(overwerk_uren[1]))
+        # 125% en 150% zijn het totaal. Het uur is al betaald, dus alleen het
+        # stuk boven de 100% komt erbij.
+        premie_125 = max(Decimal(0), periode.overwerk_eerste_percentage - Decimal(100))
+        premie_150 = max(Decimal(0), periode.overwerk_daarna_percentage - Decimal(100))
+        overwerk_125_bedrag = geld(uren_125 * loon * premie_125 / Decimal(100))
+        overwerk_150_bedrag = geld(uren_150 * loon * premie_150 / Decimal(100))
+        overwerk_bedrag = geld(overwerk_125_bedrag + overwerk_150_bedrag)
 
     vg_grondslag = salaris + flex_bedrag
     vg_bedrag = geld(vg_grondslag * periode.vakantiegeld_percentage / Decimal(100))
@@ -885,6 +1156,8 @@ def deel_uit_uren(
         overwerk_bedrag=overwerk_bedrag,
         heffing_opbouw=heffing_opbouw,
         onvolledig=False,
+        loon_delen=loon_delen,
+        extra_bedrag_gemengd=extra_bedrag_gemengd,
         **leeg,
     )
 

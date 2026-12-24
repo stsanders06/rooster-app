@@ -376,7 +376,9 @@ def test_loonschaal_blijft_in_de_gegevens_en_vult_een_leeg_uurloon(client):
     from main import vandaag
     from salaris import cao_uurloon
 
-    voorstel = cao_uurloon(datum(2006, 4, 1), "2", vandaag().year, vandaag().month)
+    voorstel = cao_uurloon(
+        datum(2006, 4, 1), "2", vandaag().year, vandaag().month, vandaag().day
+    )
     tekst = antwoord.get_data(as_text=True)
     assert voorstel is not None
     assert _euro(voorstel) in tekst
@@ -385,6 +387,80 @@ def test_loonschaal_blijft_in_de_gegevens_en_vult_een_leeg_uurloon(client):
     assert "volgens de cao-schaal" in maand
     for pad in (ROOT / "rooster_app" / "app").rglob("*.py"):
         assert "2006-04-01" not in pad.read_text(encoding="utf-8")
+        assert "2006-09-18" not in pad.read_text(encoding="utf-8")
+
+
+def test_maandscherm_toont_beide_tarieven_in_de_verjaardagsmaand(client):
+    rijen = standaard_periode_dicts()
+    opslag.vervang_perioden(rijen)
+    opslag.meta_set("geboortedatum", "2006-09-18")
+    opslag.meta_set("loonschaal", "2")
+    opslag.bewaar_diensten([
+        {
+            "datum": date(2027, 9, 17),
+            "start_minuten": 9 * 60,
+            "eind_minuten": 17 * 60,
+            "pauze_minuten": 0,
+            "totaal_minuten": 8 * 60,
+            "winkel": "Bouwmarkt Voorbeeld",
+            "afdeling": "Verkoop",
+            "afdeling_id": 3,
+            "pauzes": [],
+            "uniek": "dienst-2027-09-17-540-1020-3@rooster-app",
+        },
+        {
+            "datum": date(2027, 9, 18),
+            "start_minuten": 9 * 60,
+            "eind_minuten": 17 * 60,
+            "pauze_minuten": 0,
+            "totaal_minuten": 8 * 60,
+            "winkel": "Bouwmarkt Voorbeeld",
+            "afdeling": "Verkoop",
+            "afdeling_id": 3,
+            "pauzes": [],
+            "uniek": "dienst-2027-09-18-540-1020-3@rooster-app",
+        },
+    ])
+    html = client.get("/?maand=2027-09", headers=INGRESS).get_data(as_text=True)
+    assert "tarief wijzigt deze maand" in html
+    assert "13,66" in html
+    assert "15,61" in html
+    assert "volgens de cao-schaal" in html
+    januari = client.get("/?maand=2027-01", headers=INGRESS).get_data(as_text=True)
+    # Januari heeft geen diensten, dus geen salariskaart. Het tarief zelf
+    # controleren we hieronder op een maand mét rooster.
+    assert "tarief wijzigt deze maand" not in januari
+    opslag.bewaar_diensten([{
+        "datum": date(2027, 1, 15),
+        "start_minuten": 9 * 60,
+        "eind_minuten": 17 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 8 * 60,
+        "winkel": "Bouwmarkt Voorbeeld",
+        "afdeling": "Verkoop",
+        "afdeling_id": 3,
+        "pauzes": [],
+        "uniek": "dienst-2027-01-15-540-1020-3@rooster-app",
+    }])
+    januari = client.get("/?maand=2027-01", headers=INGRESS).get_data(as_text=True)
+    assert "13,66" in januari
+    assert "15,61" not in januari
+    december_dienst = {
+        "datum": date(2026, 12, 15),
+        "start_minuten": 9 * 60,
+        "eind_minuten": 17 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 8 * 60,
+        "winkel": "Bouwmarkt Voorbeeld",
+        "afdeling": "Verkoop",
+        "afdeling_id": 3,
+        "pauzes": [],
+        "uniek": "dienst-2026-12-15-540-1020-3@rooster-app",
+    }
+    opslag.bewaar_diensten([december_dienst])
+    december = client.get("/?maand=2026-12", headers=INGRESS).get_data(as_text=True)
+    assert "12,24" in december
+    assert "13,66" not in december
 
 
 def test_oude_standaardregels_worden_eenmalig_de_cao():
@@ -428,8 +504,13 @@ def test_oude_standaardregels_worden_eenmalig_de_cao():
 def test_maand_toont_dienst_en_deeldagverlof_apart(client):
     from agenda import uid_dienst
 
+    from datetime import timedelta
+
+    from main import vandaag
+
+    dag = vandaag() + timedelta(days=10)
     opslag.bewaar_diensten([{
-        "datum": date(2026, 12, 1),
+        "datum": dag,
         "start_minuten": 9 * 60,
         "eind_minuten": 18 * 60,
         "pauze_minuten": 0,
@@ -440,11 +521,11 @@ def test_maand_toont_dienst_en_deeldagverlof_apart(client):
         "afdeling_code": "07",
         "afdeling_id": 3,
         "pauzes": [],
-        "uniek": uid_dienst(date(2026, 12, 1), "1"),
+        "uniek": uid_dienst(dag, "1"),
     }])
-    opslag.vervang_verlof_van_jaren([2026], [{
-        "van": date(2026, 12, 1),
-        "tot": date(2026, 12, 1),
+    opslag.vervang_verlof_van_jaren([dag.year], [{
+        "van": dag,
+        "tot": dag,
         "code": "V",
         "omschrijving": "",
         "memo": "",
@@ -454,7 +535,7 @@ def test_maand_toont_dienst_en_deeldagverlof_apart(client):
         "tot_minuten": 23 * 60 + 59,
         "uniek": "verlof-id-42@rooster-app",
     }])
-    html = client.get("/?maand=2026-12", headers=INGRESS).get_data(as_text=True)
+    html = client.get(f"/?maand={dag.year:04d}-{dag.month:02d}", headers=INGRESS).get_data(as_text=True)
     assert "09:00–18:00" in html
     assert "Vrij vanaf 18:00" in html
 

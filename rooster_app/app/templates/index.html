@@ -69,8 +69,15 @@
 </section>
 {% else %}
 <section class="kaart">
-  <h2>Salaris · {{ deel.uurloon|euro }} per uur{% if deel.uurloon_bron == 'cao' %} <small style="font-weight:400;color:var(--zacht)">volgens de cao-schaal</small>{% endif %}</h2>
-  {% if deel.vast_maandloon %}
+  <h2>Salaris · {% if deel.loon_delen %}tarief wijzigt deze maand{% else %}{{ deel.uurloon|euro }} per uur{% endif %}{% if deel.uurloon_bron == 'cao' %} <small style="font-weight:400;color:var(--zacht)">volgens de cao-schaal</small>{% endif %}</h2>
+  {% if deel.loon_delen %}
+  {% for stuk in deel.loon_delen %}
+  <div class="regel">
+    <span class="links">{{ stuk.vanaf.day }}–{{ stuk.tot.day }} {{ maandnaam(deel.werk_jaar, deel.werk_maand).split()[0] }}<small>{{ stuk.uurloon|euro }} per uur{% if deel.vast_maandloon %} · {{ stuk.contracturen|uren }} contracturen naar rato, {{ stuk.dagen }} dagen{% else %} · {{ stuk.uren|uren }} uur{% endif %}</small></span>
+    <span class="getal">{{ stuk.salaris|euro }}</span>
+  </div>
+  {% endfor %}
+  {% elif deel.vast_maandloon %}
   <div class="regel">
     <span class="links">Vast maandloon<small>{{ deel.contracturen|uren }} uur × {{ deel.uurloon|euro }}, weekuren × 52/12</small></span>
     <span class="getal">{{ deel.basis_bedrag|euro }}</span>
