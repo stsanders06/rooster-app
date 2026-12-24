@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0
+
+- Het cao-uurloon volgt de datum. Tot en met 31 december 2026 blijven de
+  bedragen van 1 juli 2026, zodat eerdere maanden hetzelfde uitrekenen.
+  Vanaf 1 januari 2027 gelden de nieuwe schaalbedragen. Schaal 2 is dan
+  € 13,66 bij 20 jaar en € 15,61 bij 21 jaar.
+- Een leeftijdsstap vanaf 2027 gaat in op de verjaardag zelf. Valt die
+  midden in de maand, dan rekent die maand met beide tarieven: de dagen
+  ervoor op het oude bedrag, de verjaardag en daarna op het nieuwe.
+- Een uurloon dat je zelf invult blijft gelden. Laat het veld leeg en kies
+  de schaal, dan gaan de nieuwe tarieven vanzelf in.
+
 ## 1.8.1
 
 - Of de toeslag wordt uitbetaald of naar je saldo gaat, stel je nu per

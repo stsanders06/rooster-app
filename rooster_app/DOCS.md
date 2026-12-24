@@ -168,8 +168,11 @@ De meegeleverde perioden, die je zelf aanpast:
 Het uurloon staat bewust leeg. Vul het in bij de hulpkracht; de parttime
 periode neemt dat over tot je daar een eigen bedrag neerzet. Of zet bij
 Instellingen een cao-loonschaal en een geboortedatum. De schaal stelt dan
-het uurloon voor zolang het veld leeg is, en een leeftijdsstap gaat in in
-de maand van de verjaardag. De geboortedatum blijft in de gegevensmap.
+het uurloon voor zolang het veld leeg is. Tot en met 2026 gaat een
+leeftijdsstap in in de maand van de verjaardag. Vanaf 1 januari 2027
+gelden de nieuwe schaalbedragen, en een leeftijdsstap gaat in op de
+verjaardag zelf. Wisselt het tarief midden in de maand, dan rekent die
+maand met beide bedragen. De geboortedatum blijft in de gegevensmap.
 
 ### Hoe de bedragen zijn opgebouwd
 
@@ -226,6 +229,7 @@ De standaardbedragen komen uit openbare stukken. Je kunt ze in Instellingen
 aanpassen.
 
 - [Cao Doe-het-zelfbranche, 1 juli 2026 tot en met 30 juni 2027](https://www.fnv.nl/getmedia/5ab70fbb-60c4-4009-b7a8-b45529f19094/1040-doe-het-zelfbranche-cao-01-07-2026-tm-30-06-2027-v11082026.pdf)
+- [Wettelijk minimumloon per 1 januari 2027](https://www.rijksoverheid.nl/themas/werk/minimumloon/bedragen-minimumloon/bedragen-minimumloon-2027)
 - [Pensioenfonds Detailhandel, premieoverzicht 2026](https://pensioenfondsdetailhandel.nl/content/Publicaties/Rekenvoorbeelden/Premieoverzicht-2026.pdf)
 - [Belastingdienst, witte maandtabel 2026](https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2026/v01/pdf/wit_mnd_nl_std_20260101.pdf)
 - [Belastingdienst, tabel bijzondere beloningen 2026](https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2026/v01/pdf/wit_bb_nl_std_20260101.pdf)

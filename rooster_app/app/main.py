@@ -41,7 +41,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.8.1"
+VERSIE = "1.9.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -569,7 +569,7 @@ def _loonschaal_voorstel():
     if schaal not in ("1", "2") or geboren is None:
         return None
     dag = vandaag()
-    return cao_uurloon(geboren, schaal, dag.year, dag.month)
+    return cao_uurloon(geboren, schaal, dag.year, dag.month, dag.day)
 
 
 def _bronnen():

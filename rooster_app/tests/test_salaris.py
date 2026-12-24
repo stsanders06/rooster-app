@@ -582,9 +582,9 @@ def test_loonschaal_gaat_voor_een_eerder_uurloon_en_een_ingevuld_loon_wint():
     assert cao_uurloon(date(2005, 6, 1), "1", 2026, 8) == Decimal("14.99")
     assert cao_uurloon(date(2004, 3, 1), "2", 2026, 2) == Decimal("15.30")
     assert cao_uurloon(date(2004, 3, 1), "2", 2026, 3) == Decimal("15.42")
-    assert cao_uurloon(date(2004, 3, 1), "2", 2027, 3) == Decimal("15.54")
-    assert cao_uurloon(date(2004, 3, 1), "2", 2028, 3) == Decimal("15.66")
-    assert cao_uurloon(date(2004, 3, 1), "2", 2030, 3) == Decimal("15.66")
+    assert cao_uurloon(date(2004, 3, 1), "2", 2027, 3) == Decimal("15.85")
+    assert cao_uurloon(date(2004, 3, 1), "2", 2028, 3) == Decimal("15.97")
+    assert cao_uurloon(date(2004, 3, 1), "2", 2030, 3) == Decimal("15.97")
     assert cao_uurloon(date(2004, 2, 29), "2", 2026, 1) == Decimal("15.30")
     assert cao_uurloon(date(2004, 2, 29), "2", 2026, 2) == Decimal("15.42")
     assert cao_uurloon(date(2008, 6, 1), "2", 2026, 6) is None
@@ -626,6 +626,149 @@ def test_toeslag_in_tijd_haalt_hem_uit_het_bruto_maar_niet_uit_de_waarde():
     assert geld_deel.toeslag_bedrag == tijd_deel.toeslag_bedrag > 0
     assert geld_deel.bruto == tijd_deel.bruto + tijd_deel.toeslag_bedrag
     assert tijd_deel.toeslag_verdiend == Decimal("9.375")
+
+
+def test_cao_schaal_2_houdt_2026_en_stapt_op_datum_in_2027():
+    from salaris import cao_uurloon, geld
+
+    # Verzonnen geboortedatum: 18 september, zodat de 21e verjaardag in 2027
+    # midden in de maand valt. Geen echte persoonsgegevens.
+    geboren = date(2006, 9, 18)
+    assert cao_uurloon(geboren, "2", 2026, 12, 31) == Decimal("12.24")
+    assert cao_uurloon(geboren, "2", 2026, 9, 1) == Decimal("12.24")
+    assert cao_uurloon(geboren, "2", 2027, 1, 1) == Decimal("13.66")
+    assert cao_uurloon(geboren, "2", 2027, 9, 17) == Decimal("13.66")
+    assert cao_uurloon(geboren, "2", 2027, 9, 18) == Decimal("15.61")
+    assert cao_uurloon(geboren, "2", 2027, 9, 30) == Decimal("15.61")
+    # Zonder dag blijft 2026 de maandregel: september 2026 is al 20 jaar.
+    assert cao_uurloon(geboren, "2", 2026, 9) == Decimal("12.24")
+    assert cao_uurloon(date(2005, 4, 1), "1", 2027, 1, 1) == Decimal("15.29")
+    assert cao_uurloon(date(2006, 4, 1), "1", 2027, 1, 1) == Decimal("13.38")
+    assert cao_uurloon(date(2007, 6, 1), "1", 2027, 3, 1) == Decimal("11.47")
+    # Referentie op 38 uur, weekuren × 52/12, niet de afgeronde contracturen.
+    maand = Decimal("38") * Decimal(52) / Decimal(12)
+    assert geld(maand * Decimal("13.66")) == Decimal("2249.35")
+    assert geld(maand * Decimal("15.61")) == Decimal("2570.45")
+
+
+def test_jaarwisseling_houdt_december_op_het_oude_tarief():
+    from overzicht import delen_van_maand
+
+    periode = _periode(
+        geldig_vanaf=date(2026, 10, 1),
+        uurloon=None,
+        all_in=False,
+        vakantiegeld_maandelijks=False,
+        vast_maandloon=True,
+        uren_per_week=Decimal("30"),
+        toeslag_in_tijd=True,
+        flex_verlof_percentage=Decimal("0"),
+    )
+    geboren = date(2006, 9, 18)
+    december = delen_van_maand(
+        2026, 12,
+        [_dienst(date(2026, 12, 15), 8)],
+        [], [periode], [],
+        geboortedatum=geboren, loonschaal="2",
+    )[0]
+    januari = delen_van_maand(
+        2027, 1,
+        [_dienst(date(2027, 1, 15), 8)],
+        [], [periode], [],
+        geboortedatum=geboren, loonschaal="2",
+    )[0]
+    assert december.uurloon == Decimal("12.24")
+    assert december.salaris == geld(Decimal("130") * Decimal("12.24"))
+    assert not december.loon_delen
+    assert januari.uurloon == Decimal("13.66")
+    assert januari.salaris == geld(Decimal("130") * Decimal("13.66"))
+    assert not januari.loon_delen
+
+
+def test_verjaardagsmaand_in_2027_splitst_de_diensten():
+    from overzicht import delen_van_maand
+
+    periode = _periode(
+        geldig_vanaf=date(2026, 10, 1),
+        uurloon=None,
+        all_in=False,
+        vakantiegeld_maandelijks=False,
+        vast_maandloon=False,
+        uren_per_week=Decimal("30"),
+        flex_verlof_percentage=Decimal("0"),
+        vakantiegeld_percentage=Decimal("0"),
+        pensioen_percentage=Decimal("0"),
+    )
+    geboren = date(2006, 9, 18)
+    diensten = [
+        _dienst(date(2027, 9, 17), 8),
+        _dienst(date(2027, 9, 18), 8),
+    ]
+    deel = delen_van_maand(
+        2027, 9, diensten, [], [periode], [],
+        geboortedatum=geboren, loonschaal="2",
+    )[0]
+    assert len(deel.loon_delen) == 2
+    voor, na = deel.loon_delen
+    assert voor["tot"] == date(2027, 9, 17)
+    assert voor["uurloon"] == Decimal("13.66")
+    assert voor["uren"] == Decimal("8.00")
+    assert voor["salaris"] == geld(Decimal("8") * Decimal("13.66"))
+    assert na["vanaf"] == date(2027, 9, 18)
+    assert na["uurloon"] == Decimal("15.61")
+    assert na["uren"] == Decimal("8.00")
+    assert na["salaris"] == geld(Decimal("8") * Decimal("15.61"))
+    assert deel.salaris == voor["salaris"] + na["salaris"]
+    assert deel.uurloon == Decimal("15.61")
+    # Een ingevuld uurloon blijft het hele jaar hetzelfde.
+    vast = _periode(
+        geldig_vanaf=date(2026, 10, 1),
+        uurloon=Decimal("12.24"),
+        all_in=False,
+        vast_maandloon=False,
+        vakantiegeld_maandelijks=False,
+        flex_verlof_percentage=Decimal("0"),
+    )
+    eigen = delen_van_maand(
+        2027, 9, diensten, [], [vast], [],
+        geboortedatum=geboren, loonschaal="2",
+    )[0]
+    assert eigen.uurloon == Decimal("12.24")
+    assert not eigen.loon_delen
+    assert eigen.salaris == geld(Decimal("16") * Decimal("12.24"))
+
+
+def test_vast_maandloon_in_de_verjaardagsmaand_gaat_naar_rato():
+    from overzicht import delen_van_maand
+
+    periode = _periode(
+        geldig_vanaf=date(2026, 10, 1),
+        uurloon=None,
+        all_in=False,
+        vakantiegeld_maandelijks=False,
+        vast_maandloon=True,
+        uren_per_week=Decimal("30"),
+        flex_verlof_percentage=Decimal("0"),
+        toeslag_in_tijd=True,
+    )
+    geboren = date(2006, 9, 18)
+    # Onder het contract: 17 dagen à 13,66 en 13 dagen à 15,61, samen 130 uur.
+    deel = delen_van_maand(
+        2027, 9,
+        [_dienst(date(2027, 9, 10), 8), _dienst(date(2027, 9, 20), 8)],
+        [], [periode], [],
+        geboortedatum=geboren, loonschaal="2",
+    )[0]
+    voor, na = deel.loon_delen
+    assert voor["dagen"] == 17
+    assert na["dagen"] == 13
+    assert voor["contracturen"] == Decimal("73.67")
+    assert na["contracturen"] == Decimal("56.33")
+    assert deel.extra_uren == Decimal("0")
+    assert deel.basis_bedrag == geld(
+        Decimal("73.67") * Decimal("13.66") + Decimal("56.33") * Decimal("15.61")
+    )
+    assert deel.salaris == deel.basis_bedrag
 
 
 def test_alleen_de_periode_met_vast_maandloon_zet_de_toeslag_standaard_om_in_tijd():

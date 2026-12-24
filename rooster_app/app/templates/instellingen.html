@@ -41,7 +41,7 @@
 
 <section class="kaart">
   <h2>Cao-loonschaal</h2>
-  <p>Optioneel. De app vult dan een leeg uurloon met het bedrag uit de schaal van de Doe-het-zelfbranche, per 1 juli 2026. De stap gaat in in de maand van je verjaardag. Een uurloon dat je zelf intypt gaat voor. De geboortedatum blijft in de gegevens van deze add-on.</p>
+  <p>Optioneel. De app vult dan een leeg uurloon met het bedrag uit de schaal van de Doe-het-zelfbranche. Tot en met 2026 gelden de bedragen van 1 juli 2026, en de leeftijdsstap gaat in in de maand van je verjaardag. Vanaf 1 januari 2027 gelden de nieuwe schaalbedragen, en een leeftijdsstap gaat in op de verjaardag zelf. Wisselt het tarief midden in de maand, dan rekent die maand met beide bedragen. Een uurloon dat je zelf intypt gaat voor. De geboortedatum blijft in de gegevens van deze add-on.</p>
   <form method="post" action="{{ url_for('loonschaal_opslaan') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="twee">
@@ -57,7 +57,7 @@
       </label>
     </div>
     {% if loonschaal_voorstel %}
-    <p class="zacht">In deze maand hoort daarbij {{ loonschaal_voorstel|euro }} per uur.</p>
+    <p class="zacht">Vandaag hoort daarbij {{ loonschaal_voorstel|euro }} per uur.</p>
     {% elif loonschaal %}
     <p class="zacht">Voor deze leeftijd staat geen bedrag in de schaal. Een leeg uurloon neemt dan de vorige periode over.</p>
     {% endif %}

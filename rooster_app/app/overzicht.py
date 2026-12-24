@@ -26,6 +26,7 @@ from salaris import (
     periode_uit_dict,
     rond_uren,
     toeslag_specificatie,
+    uurloon_voor_dag,
     voeg_toeslagen_samen,
 )
 from urensaldo import jaarsaldo
@@ -107,6 +108,138 @@ def _dienst_wint(nieuw: dict, oud: dict) -> bool:
     return _soort_sleutel(nieuw.get("uniek") or "") >= _soort_sleutel(oud.get("uniek") or "")
 
 
+def _loon_op_dag(perioden, periode, dag, geboortedatum, loonschaal):
+    loon, _bron = uurloon_voor_dag(perioden, periode, dag, geboortedatum, loonschaal)
+    return loon
+
+
+def _tariefstukken(jaar, maand, periode, perioden, geboortedatum, loonschaal) -> list[dict]:
+    """Aaneengesloten dagen van dit contract met hetzelfde uurloon."""
+    stukken: list[dict] = []
+    for nummer in range(1, dagen_in_maand(jaar, maand) + 1):
+        dag = date(jaar, maand, nummer)
+        if not periode.dekt(dag) or periode_op(perioden, dag) is not periode:
+            continue
+        loon = _loon_op_dag(perioden, periode, dag, geboortedatum, loonschaal)
+        if stukken and stukken[-1]["uurloon"] == loon and stukken[-1]["tot"] == dag - timedelta(days=1):
+            stukken[-1]["tot"] = dag
+            stukken[-1]["dagen"] += 1
+            stukken[-1]["dagen_set"].add(dag)
+            continue
+        stukken.append({
+            "vanaf": dag,
+            "tot": dag,
+            "uurloon": loon,
+            "dagen": 1,
+            "dagen_set": {dag},
+            "uren": Decimal(0),
+            "verlof_uren": Decimal(0),
+            "toeslagen": [],
+            "overwerk_uren": (Decimal(0), Decimal(0)),
+        })
+    return stukken
+
+
+def _uren_per_dag(diensten: list[dict]) -> dict[date, int]:
+    per_dag: dict[date, int] = {}
+    for dienst in diensten:
+        per_dag[dienst["datum"]] = per_dag.get(dienst["datum"], 0) + int(dienst["totaal_minuten"])
+    return per_dag
+
+
+def _verdeel_naar_gewicht(totaal: Decimal, gewichten: list[Decimal]) -> list[Decimal]:
+    """Verdeel een maandtotaal. Het laatste stuk krijgt het afrondingsverschil."""
+    if not gewichten:
+        return []
+    som = sum(gewichten, Decimal(0))
+    if som <= 0:
+        gelijk = [Decimal(1)] * len(gewichten)
+        return _verdeel_naar_gewicht(totaal, gelijk)
+    uit = []
+    rest = totaal
+    for index, gewicht in enumerate(gewichten):
+        if index == len(gewichten) - 1:
+            uit.append(rond_uren(rest))
+            break
+        deel = rond_uren(totaal * gewicht / som)
+        uit.append(deel)
+        rest -= deel
+    return uit
+
+
+def _stukken_met_uren(
+    stukken: list[dict],
+    diensten: list[dict],
+    verloven: list[dict],
+    periode,
+    *,
+    uren_totaal: Decimal | None = None,
+    verlof_totaal: Decimal | None = None,
+    toeslag_totaal: list[tuple[Decimal, Decimal]] | None = None,
+) -> list[dict]:
+    uren_dag = _uren_per_dag(diensten)
+    rooster_uren = []
+    for stuk in stukken:
+        minuten = sum(uren_dag.get(dag, 0) for dag in stuk["dagen_set"])
+        stuk["uren"] = _minuten_naar_uren(minuten)
+        stuk["verlof_uren"] = _verlofuren_op_dagen(verloven, stuk["dagen_set"], periode)
+        groepen = [
+            toeslag_specificatie(
+                dienst["datum"],
+                dienst["start_minuten"],
+                dienst["eind_minuten"],
+                dienst.get("pauzes") or [],
+                periode,
+            )
+            for dienst in diensten
+            if dienst["datum"] in stuk["dagen_set"]
+        ]
+        stuk["toeslagen"] = voeg_toeslagen_samen(groepen)
+        rooster_uren.append(stuk["uren"])
+    if uren_totaal is not None:
+        gewicht = rooster_uren if sum(rooster_uren, Decimal(0)) > 0 else [
+            Decimal(stuk["dagen"]) for stuk in stukken
+        ]
+        verdeeld = _verdeel_naar_gewicht(uren_totaal, gewicht)
+        for stuk, uren in zip(stukken, verdeeld):
+            stuk["uren"] = uren
+    if verlof_totaal is not None:
+        gewicht = [stuk["verlof_uren"] for stuk in stukken]
+        if sum(gewicht, Decimal(0)) <= 0:
+            gewicht = [Decimal(stuk["dagen"]) for stuk in stukken]
+        for stuk, uren in zip(stukken, _verdeel_naar_gewicht(verlof_totaal, gewicht)):
+            stuk["verlof_uren"] = uren
+    if toeslag_totaal is not None:
+        gewicht = [stuk["uren"] for stuk in stukken]
+        uren_toeslag = toeslag_totaal[0][0] if toeslag_totaal else Decimal(0)
+        percentage = toeslag_totaal[0][1] if toeslag_totaal else Decimal(0)
+        verdeeld = _verdeel_naar_gewicht(uren_toeslag, gewicht)
+        for stuk, uren in zip(stukken, verdeeld):
+            stuk["toeslagen"] = [(uren, percentage)] if uren > 0 else []
+    return stukken
+
+
+def _verlofuren_op_dagen(verloven: list[dict], dagen: set[date], periode) -> Decimal:
+    if periode.uren_per_week <= 0 or not dagen:
+        return Decimal(0)
+    per_dag = periode.uren_per_week / Decimal(5)
+    aantal = 0
+    for verlof in verloven:
+        if verlof.get("gedeeltelijk"):
+            continue
+        dag = verlof["van"]
+        while dag <= verlof["tot"]:
+            if dag in dagen and dag.weekday() < 5 and periode.dekt(dag):
+                aantal += 1
+            dag += timedelta(days=1)
+    return rond_uren(per_dag * Decimal(aantal))
+
+
+def _gemengd(stukken: list[dict]) -> bool:
+    lonen = {stuk["uurloon"] for stuk in stukken if stuk["uurloon"] is not None}
+    return len(stukken) > 1 and len(lonen) > 1
+
+
 def delen_van_maand(
     jaar: int,
     maand: int,
@@ -141,6 +274,18 @@ def delen_van_maand(
         toeslag_uren = rond_uren(minuten / Decimal(60) / (percentage / Decimal(100)))
         toeslagen = [(toeslag_uren, percentage)] if toeslag_uren > 0 else []
         plusmin = samenvatting.get("plusmin_minuten")
+        stukken = _tariefstukken(jaar, maand, periode, perioden, geboortedatum, loonschaal)
+        loonstukken = None
+        if _gemengd(stukken):
+            loonstukken = _stukken_met_uren(
+                stukken,
+                van_deze_maand,
+                verloven,
+                periode,
+                uren_totaal=_minuten_naar_uren(samenvatting.get("gerealiseerd_minuten") or 0),
+                verlof_totaal=_minuten_naar_uren(samenvatting.get("verlof_minuten") or 0),
+                toeslag_totaal=toeslagen,
+            )
         return [
             deel_uit_uren(
                 jaar,
@@ -156,6 +301,7 @@ def delen_van_maand(
                 plusmin_manus=_minuten_naar_uren(plusmin) if plusmin is not None else None,
                 geboortedatum=geboortedatum,
                 loonschaal=loonschaal,
+                loonstukken=loonstukken,
             )
         ]
 
@@ -190,7 +336,22 @@ def delen_van_maand(
         totaal = sum(int(dienst["totaal_minuten"]) for dienst in emmer["diensten"])
         # Overwerk kijkt ook naar de weken rond deze maand. Alleen diensten
         # van ditzelfde contract tellen mee; dat filter zit in de functie.
-        overwerk = overwerk_uit_diensten(diensten, emmer["periode"], jaar, maand)
+        stukken = _tariefstukken(jaar, maand, emmer["periode"], perioden, geboortedatum, loonschaal)
+        loonstukken = None
+        if _gemengd(stukken):
+            loonstukken = _stukken_met_uren(
+                stukken, emmer["diensten"], verloven, emmer["periode"]
+            )
+            for stuk in loonstukken:
+                stuk["overwerk_uren"] = overwerk_uit_diensten(
+                    diensten, emmer["periode"], jaar, maand, alleen_dagen=stuk["dagen_set"]
+                )
+            overwerk = (
+                rond_uren(sum((stuk["overwerk_uren"][0] for stuk in loonstukken), Decimal(0))),
+                rond_uren(sum((stuk["overwerk_uren"][1] for stuk in loonstukken), Decimal(0))),
+            )
+        else:
+            overwerk = overwerk_uit_diensten(diensten, emmer["periode"], jaar, maand)
         delen.append(
             deel_uit_uren(
                 jaar,
@@ -206,6 +367,7 @@ def delen_van_maand(
                 overwerk_uren=overwerk,
                 geboortedatum=geboortedatum,
                 loonschaal=loonschaal,
+                loonstukken=loonstukken,
             )
         )
     return delen
