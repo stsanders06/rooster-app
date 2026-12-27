@@ -21,6 +21,7 @@ from synchronisatie import (
     diensten_uit_rooster,
     identiteit_uit,
     synchroniseer,
+    samenvatting_uit,
     verlof_samenvoegen,
     verlof_uit_lijst,
 )
@@ -468,6 +469,54 @@ def test_zonder_totaltime_gaat_de_pauze_van_elke_dienst_af():
     assert dag["totaal_minuten"] == 8 * 60 - 30
 
 
+def test_rooster_leest_uurcode_en_aanwezigheid():
+    diensten = diensten_uit_rooster({
+        "hourCodes": {
+            "9": {"id": 9, "code": "FT", "name": "Feestdag", "fullName": "FT (N) Feestdag (totaal) (FT)"},
+        },
+        "schedule": [{
+            "date": _iso(date(2026, 4, 6)),
+            "entries": [{
+                "id": 77,
+                "startTime": 10 * 60,
+                "endTime": 16 * 60,
+                "breakTime": 0,
+                "totalTime": 360,
+                "hourCodeId": 9,
+                "isPresence": False,
+            }],
+        }],
+    })
+    assert len(diensten) == 1
+    assert diensten[0]["uurcode"] == "FT"
+    assert "Feestdag" in diensten[0]["uurcode_naam"]
+    assert diensten[0]["aanwezig"] is False
+    opslag.bewaar_diensten(diensten)
+    terug = opslag.alle_diensten()[0]
+    assert terug["aanwezig"] is False
+    assert terug["uurcode"] == "FT"
+
+
+def test_samenvatting_leest_plusmin_ook_uit_een_urenveld():
+    opgeslagen = samenvatting_uit({
+        "selectedPeriod": {
+            "id": 8,
+            "fromDate": _iso(date(2026, 10, 1)),
+            "toDate": _iso(date(2026, 10, 31)),
+            "year": 2026,
+            "name": "oktober 2026",
+        },
+        "realizedHours": {"hours": 120 * 60},
+        "compensationGained": 90,
+        "plusMinusGained": {"hours": 60},
+        "vacationUsed": 0,
+    })
+    assert opgeslagen["gerealiseerd_minuten"] == 120 * 60
+    assert opgeslagen["plusmin_minuten"] == 60
+    assert opgeslagen["compensatie_minuten"] == 90
+    assert opgeslagen["verlof_minuten"] == 0
+
+
 def test_nachtdienst_trekt_de_pauze_een_keer_af():
     nacht = _dienst_uit_entry(
         date(2026, 10, 9),
@@ -551,7 +600,7 @@ def test_oudere_afgesloten_maand_wordt_een_keer_opgehaald(monkeypatch, client):
     assert "90,00" in september_html
     oktober_html = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
     assert "gepland/geschat" in oktober_html
-    assert "op het rooster" in oktober_html
+    assert "die meetellen" in oktober_html
 
     nep.aanroepen.clear()
     opnieuw = _sync(nep)

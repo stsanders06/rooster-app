@@ -52,29 +52,174 @@ def samenvatting_voor(jaar: int, maand: int, samenvattingen: list[dict]) -> dict
     return max(kandidaten, key=lambda s: s.get("periode_id") or 0)
 
 
-def verlofuren_in_maand(verloven: list[dict], jaar: int, maand: int, periode) -> Decimal:
-    """Weekdagen in het verlof tellen als gewerkt: een vijfde van de weekuren.
+def _tekst_van_dienst(dienst: dict) -> str:
+    return " ".join([
+        str(dienst.get("uurcode") or ""),
+        str(dienst.get("uurcode_naam") or ""),
+        str(dienst.get("afdeling") or ""),
+    ]).lower()
 
-    Een contract van 30 uur is dan 6 uur per vrije maandag tot en met vrijdag.
-    Het weekend in een van-tot-reeks telt niet mee. Een deeltijdverlof is
-    geen vrije dag: de dienst van die dag blijft zelf meetellen.
+
+def dienst_is_verlof(dienst: dict) -> bool:
+    tekst = _tekst_van_dienst(dienst)
+    return any(
+        stuk in tekst
+        for stuk in ("verlof", "vakant", "vacation", "leave", "ziek", "sick")
+    )
+
+
+def dienst_is_afwezig(dienst: dict) -> bool:
+    aanwezig = dienst.get("aanwezig")
+    return aanwezig is False or aanwezig == 0
+
+
+def _hele_verlofdag(verloven: list[dict], dag: date) -> bool:
+    """Een goedgekeurde hele verlofdag, ook in het weekend.
+
+    Een zaterdag- of zondagdienst op zo'n dag is ook verlof. De oude
+    terugval sloeg het weekend over, en dan kreeg die dienst nog toeslag.
+    """
+    for verlof in verloven:
+        if verlof.get("gedeeltelijk") or verlof.get("aangevraagd"):
+            continue
+        if verlof["van"] <= dag <= verlof["tot"]:
+            return True
+    return False
+
+
+def dienst_krijgt_geen_toeslag(dienst: dict, verloven: list[dict] | None = None) -> bool:
+    """Afwezig of verlof: de uren kunnen meetellen, de toeslag niet.
+
+    MyManus zet isPresence en de uurcode op de dienst. Ontbreken die velden
+    nog, bijvoorbeeld tot de volgende sync, dan geldt een hele verlofdag
+    uit het verlofboek als terugval. Een feestdag met 'Niet aanwezig' heeft
+    geen verlofregel; zonder het aanwezigheidsveld blijft die toeslag dan
+    staan tot het rooster opnieuw is opgehaald.
+    """
+    if dienst_is_afwezig(dienst) or dienst_is_verlof(dienst):
+        return True
+    if dienst.get("aanwezig") is None and verloven and _hele_verlofdag(verloven, dienst["datum"]):
+        return True
+    return False
+
+
+def dienst_telt_voor_overwerk(dienst: dict, verloven: list[dict] | None = None) -> bool:
+    return not dienst_krijgt_geen_toeslag(dienst, verloven)
+
+
+def _dagen_met_dienst(diensten: list[dict]) -> set[date]:
+    return {dienst["datum"] for dienst in diensten}
+
+
+def _reeks_heeft_dienst(verlof: dict, bezet: set[date]) -> bool:
+    dag = verlof["van"]
+    while dag <= verlof["tot"]:
+        if dag in bezet:
+            return True
+        dag += timedelta(days=1)
+    return False
+
+
+def _gewone_weekdagen(diensten: list[dict], verloven: list[dict]) -> set[int]:
+    """Weekdagen waarop buiten het verlof een dienst staat.
+
+    Een parttimer werkt geen vijf dagen. Een lege dag in een verlof
+    zonder rooster telt alleen mee als die weekdag elders wél gewerkt
+    wordt. Is er geen rooster om dat van af te leiden, dan liever geen
+    uren verzinnen.
+    """
+    vrij = set()
+    for verlof in verloven:
+        if verlof.get("gedeeltelijk") or verlof.get("aangevraagd"):
+            continue
+        dag = verlof["van"]
+        while dag <= verlof["tot"]:
+            vrij.add(dag)
+            dag += timedelta(days=1)
+    return {dienst["datum"].weekday() for dienst in diensten if dienst["datum"] not in vrij}
+
+
+def _geboekte_uren(verlof: dict) -> Decimal | None:
+    minuten = verlof.get("uren_minuten")
+    if minuten in (None, ""):
+        return None
+    try:
+        totaal = Decimal(str(minuten)) / Decimal(60)
+    except (ArithmeticError, ValueError):
+        return None
+    if totaal < 0:
+        return None
+    return totaal
+
+
+def _dagen_van_reeks(verlof: dict) -> list[date]:
+    dagen = []
+    dag = verlof["van"]
+    while dag <= verlof["tot"]:
+        dagen.append(dag)
+        dag += timedelta(days=1)
+    return dagen
+
+
+def verlofuren_in_maand(
+    verloven: list[dict],
+    jaar: int,
+    maand: int,
+    periode,
+    diensten: list[dict] | None = None,
+    alleen_dagen: set[date] | None = None,
+) -> Decimal:
+    """Verlof telt één keer.
+
+    Staat er in de verlofreeks ook maar één dienst, dan zijn die diensten
+    de hele telling. Lege dagen in die reeks zijn dagen waarop niet
+    gewerkt wordt, geen extra uren. Alleen een reeks zonder enige dienst
+    krijgt een terugval: de geboekte uren als MyManus ze meestuurt,
+    anders een vijfde van de weekuren op een weekdag die buiten het
+    verlof wél op het rooster staat. Zonder zo'n roosterpatroon komen er
+    geen uren bij. Een deeltijdverlof en een open aanvraag tellen hier
+    niet als hele vrije dag.
     """
     if periode.uren_per_week <= 0:
         return Decimal(0)
-    per_dag = periode.uren_per_week / Decimal(5)
+    diensten = diensten or []
+    bezet = _dagen_met_dienst(diensten)
+    gewone = _gewone_weekdagen(diensten, verloven)
     eerste = date(jaar, maand, 1)
     laatste = date(jaar, maand, dagen_in_maand(jaar, maand))
-    dagen = 0
+    uren = Decimal(0)
+    # Een dag telt hoogstens één keer, ook als twee verlofrecords
+    # dezelfde dagen of een overlap hebben.
+    gezien: set[date] = set()
     for verlof in verloven:
-        if verlof.get("gedeeltelijk"):
+        if verlof.get("gedeeltelijk") or verlof.get("aangevraagd"):
             continue
-        dag = max(verlof["van"], eerste)
-        eind = min(verlof["tot"], laatste)
-        while dag <= eind:
-            if dag.weekday() < 5 and periode.dekt(dag):
-                dagen += 1
-            dag += timedelta(days=1)
-    return rond_uren(per_dag * Decimal(dagen))
+        if _reeks_heeft_dienst(verlof, bezet):
+            continue
+        dagen = [
+            dag for dag in _dagen_van_reeks(verlof)
+            if eerste <= dag <= laatste
+            and periode.dekt(dag)
+            and dag not in gezien
+            and (alleen_dagen is None or dag in alleen_dagen)
+        ]
+        if not dagen:
+            continue
+        geboekt = _geboekte_uren(verlof)
+        if geboekt is not None:
+            alle = _dagen_van_reeks(verlof)
+            if alle:
+                uren += geboekt * Decimal(len(dagen)) / Decimal(len(alle))
+            gezien.update(dagen)
+            continue
+        if not gewone:
+            continue
+        per_dag = periode.uren_per_week / Decimal(5)
+        for dag in dagen:
+            if dag.weekday() in gewone:
+                uren += per_dag
+                gezien.add(dag)
+    return rond_uren(uren)
 
 
 def ontdubbel_diensten(diensten: list[dict]) -> list[dict]:
@@ -182,7 +327,7 @@ def _stukken_met_uren(
     for stuk in stukken:
         minuten = sum(uren_dag.get(dag, 0) for dag in stuk["dagen_set"])
         stuk["uren"] = _minuten_naar_uren(minuten)
-        stuk["verlof_uren"] = _verlofuren_op_dagen(verloven, stuk["dagen_set"], periode)
+        stuk["verlof_uren"] = _verlofuren_op_dagen(verloven, stuk["dagen_set"], periode, diensten)
         groepen = [
             toeslag_specificatie(
                 dienst["datum"],
@@ -192,7 +337,7 @@ def _stukken_met_uren(
                 periode,
             )
             for dienst in diensten
-            if dienst["datum"] in stuk["dagen_set"]
+            if dienst["datum"] in stuk["dagen_set"] and not dienst_krijgt_geen_toeslag(dienst, verloven)
         ]
         stuk["toeslagen"] = voeg_toeslagen_samen(groepen)
         rooster_uren.append(stuk["uren"])
@@ -219,20 +364,25 @@ def _stukken_met_uren(
     return stukken
 
 
-def _verlofuren_op_dagen(verloven: list[dict], dagen: set[date], periode) -> Decimal:
-    if periode.uren_per_week <= 0 or not dagen:
+def _verlofuren_op_dagen(
+    verloven: list[dict],
+    dagen: set[date],
+    periode,
+    diensten: list[dict] | None = None,
+) -> Decimal:
+    if not dagen:
         return Decimal(0)
-    per_dag = periode.uren_per_week / Decimal(5)
-    aantal = 0
-    for verlof in verloven:
-        if verlof.get("gedeeltelijk"):
-            continue
-        dag = verlof["van"]
-        while dag <= verlof["tot"]:
-            if dag in dagen and dag.weekday() < 5 and periode.dekt(dag):
-                aantal += 1
-            dag += timedelta(days=1)
-    return rond_uren(per_dag * Decimal(aantal))
+    maand = next(iter(dagen))
+    # Alle diensten, niet alleen dit tariefstuk: een dienst elders in
+    # dezelfde verlofreeks betekent dat de reeks al op het rooster staat.
+    return verlofuren_in_maand(
+        verloven,
+        maand.year,
+        maand.month,
+        periode,
+        diensten or [],
+        alleen_dagen=dagen,
+    )
 
 
 def _gemengd(stukken: list[dict]) -> bool:
@@ -332,10 +482,13 @@ def delen_van_maand(
                 emmer["periode"],
             )
             for dienst in emmer["diensten"]
+            if not dienst_krijgt_geen_toeslag(dienst, verloven)
         ]
         totaal = sum(int(dienst["totaal_minuten"]) for dienst in emmer["diensten"])
         # Overwerk kijkt ook naar de weken rond deze maand. Alleen diensten
         # van ditzelfde contract tellen mee; dat filter zit in de functie.
+        # Verlof en afwezigheid zijn geen gewerkte uren voor die grens.
+        voor_overwerk = [dienst for dienst in diensten if dienst_telt_voor_overwerk(dienst, verloven)]
         stukken = _tariefstukken(jaar, maand, emmer["periode"], perioden, geboortedatum, loonschaal)
         loonstukken = None
         if _gemengd(stukken):
@@ -344,14 +497,14 @@ def delen_van_maand(
             )
             for stuk in loonstukken:
                 stuk["overwerk_uren"] = overwerk_uit_diensten(
-                    diensten, emmer["periode"], jaar, maand, alleen_dagen=stuk["dagen_set"]
+                    voor_overwerk, emmer["periode"], jaar, maand, alleen_dagen=stuk["dagen_set"]
                 )
             overwerk = (
                 rond_uren(sum((stuk["overwerk_uren"][0] for stuk in loonstukken), Decimal(0))),
                 rond_uren(sum((stuk["overwerk_uren"][1] for stuk in loonstukken), Decimal(0))),
             )
         else:
-            overwerk = overwerk_uit_diensten(diensten, emmer["periode"], jaar, maand)
+            overwerk = overwerk_uit_diensten(voor_overwerk, emmer["periode"], jaar, maand)
         delen.append(
             deel_uit_uren(
                 jaar,
@@ -362,7 +515,9 @@ def delen_van_maand(
                 perioden,
                 dagen=emmer["dagen"],
                 gewerkte_dagen=len({dienst["datum"] for dienst in emmer["diensten"]}),
-                verlof_uren=verlofuren_in_maand(verloven, jaar, maand, emmer["periode"]),
+                verlof_uren=verlofuren_in_maand(
+                    verloven, jaar, maand, emmer["periode"], diensten
+                ),
                 definitief=False,
                 overwerk_uren=overwerk,
                 geboortedatum=geboortedatum,
@@ -485,6 +640,10 @@ def bouw_maand(
             "pauze": int(dienst.get("pauze_minuten") or 0),
             "uren": _minuten_naar_uren(dienst.get("totaal_minuten") or 0),
             "vandaag": dienst["datum"] == vandaag,
+            "uurcode": dienst.get("uurcode") or "",
+            "uurcode_naam": dienst.get("uurcode_naam") or "",
+            "afwezig": dienst_is_afwezig(dienst),
+            "verlof": dienst_is_verlof(dienst),
         }
 
     komende = []

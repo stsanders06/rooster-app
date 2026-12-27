@@ -24,22 +24,22 @@
 {% set ns = namespace(saldo=false) %}
 {% for deel in o.werk %}
 <section class="kaart">
-  <h2>{{ deel.naam }} · uren {% if deel.definitief %}uit de afgesloten periode{% else %}op het rooster{% endif %}</h2>
+  <h2>{{ deel.naam }} · uren {% if deel.definitief %}uit de afgesloten periode{% else %}die meetellen{% endif %}</h2>
   <div class="statistiek">
-    <div><span class="cijfer">{{ deel.uren|uren }}</span><span class="bij">uur</span></div>
+    <div><span class="cijfer">{{ (deel.uren + deel.verlof_uren)|uren }}</span><span class="bij">uur</span></div>
     <div><span class="cijfer">{{ deel.gewerkte_dagen }}</span><span class="bij">dagen</span></div>
     <div><span class="cijfer">{{ deel.plusmin|uren_teken }}</span><span class="bij">plus/min</span></div>
   </div>
   <p class="zacht">
     Contract {{ deel.contracturen|uren }} uur per maand
-    {% if deel.verlof_uren %}· verlof telt mee als {{ deel.verlof_uren|uren }} uur{% endif %}
+    {% if deel.verlof_uren %}· {{ deel.uren|uren }} uur op het rooster, {{ deel.verlof_uren|uren }} uur verlof zonder dienst{% endif %}
   </p>
   {% if deel.toeslagen and deel.toeslag_in_tijd %}
   <p class="zacht">Toeslag: <strong>{{ deel.toeslag_verdiend|uu_mm }} uur</strong>, naar je saldo{% if not deel.onvolledig %} (≈ {{ deel.toeslag_bedrag|euro }} waard){% endif %}.
     <small>Over {% for uren, pct, _b in deel.toeslagen %}{% if not loop.first %} en {% endif %}{{ uren|uu_mm }} uur à {{ pct|nummer }}%{% endfor %}. Niet uitbetaald, omgezet in tijd.</small></p>
   {% endif %}
   {% if deel.plusmin_manus is not none %}
-  <p class="zacht">Plus/min volgens MyManus deze maand: {{ deel.plusmin_manus|uren_teken }} uur. Dat tellen we niet bij ons saldo op.</p>
+  <p class="zacht">Plus/min volgens MyManus deze maand: {{ deel.plusmin_manus|uren_teken }} uur.{% if deel.vast_maandloon and deel.toeslag_in_tijd and deel.toeslag_verdiend %} De toeslag in tijd komt daar nog bij.{% elif not deel.vast_maandloon %} Dat tellen we niet bij ons saldo op.{% endif %}</p>
   {% endif %}
   {% if deel.vast_maandloon and o.saldoregel and not ns.saldo %}
   {% set ns.saldo = true %}
@@ -52,7 +52,7 @@
   <p class="zacht">Indicatie: {{ o.saldoregel.indicatie|euro }}. Het saldo maal {{ o.saldoregel.uurloon|euro }} per uur, geen bedrag op de strook.</p>
   {% endif %}
   {% if o.saldoregel.manus_uren is not none %}
-  <p class="zacht">Volgens MyManus: {{ o.saldoregel.manus_uren|uren_teken }} uur{% if o.saldoregel.manus_maand %} (t/m {{ o.saldoregel.manus_maand }}){% endif %}. Los van deze telling.</p>
+  <p class="zacht">Volgens MyManus: {{ o.saldoregel.manus_uren|uren_teken }} uur{% if o.saldoregel.manus_maand %} (t/m {{ o.saldoregel.manus_maand }}){% endif %}. Dat lopende saldo kan een ander begin hebben dan januari van dit jaar.</p>
   {% endif %}
   {% endif %}
   {% if not o.saldoregel.telt_mee %}
@@ -82,12 +82,7 @@
     <span class="links">Vast maandloon<small>{{ deel.contracturen|uren }} uur × {{ deel.uurloon|euro }}, weekuren × 52/12</small></span>
     <span class="getal">{{ deel.basis_bedrag|euro }}</span>
   </div>
-  {% if deel.extra_uren > 0 %}
-  <div class="regel">
-    <span class="links">Extra uren<small>{{ deel.extra_uren|uren }} uur boven het contract × {{ deel.uurloon|euro }}</small></span>
-    <span class="getal">{{ deel.extra_bedrag|euro }}</span>
-  </div>
-  {% endif %}
+  <p class="zacht">Plus- en minuren gaan naar het saldo, niet naar dit loon.</p>
   {% else %}
   <div class="regel">
     <span class="links">Salaris op uurbasis<small>{{ deel.uren|uren }} uur × {{ deel.uurloon|euro }}</small></span>
@@ -164,7 +159,7 @@
   <div class="dienst {% if dienst.vandaag %}vandaag{% endif %}">
     <div>
       <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }} {{ maandnaam(dienst.datum.year, dienst.datum.month).split()[0] }}</div>
-      <div class="zacht" style="margin:0">{{ dienst.afdeling or dienst.winkel }}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
+      <div class="zacht" style="margin:0">{{ dienst.afdeling or dienst.winkel }}{% if dienst.verlof %} · verlof{% elif dienst.afwezig %} · niet aanwezig{% elif dienst.uurcode_naam %} · {{ dienst.uurcode_naam }}{% endif %}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
     </div>
     <div class="tijden">{{ dienst.van }}–{{ dienst.tot }}<small style="display:block;color:var(--zacht)">{{ dienst.uren|uren }} uur</small></div>
   </div>
@@ -196,7 +191,7 @@
   <div class="dienst {% if dienst.vandaag %}vandaag{% endif %}">
     <div>
       <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }}</div>
-      <div class="zacht" style="margin:0">{{ dienst.afdeling or "Dienst" }}{% if dienst.winkel %} · {{ dienst.winkel }}{% endif %}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
+      <div class="zacht" style="margin:0">{{ dienst.afdeling or "Dienst" }}{% if dienst.winkel %} · {{ dienst.winkel }}{% endif %}{% if dienst.verlof %} · verlof{% elif dienst.afwezig %} · niet aanwezig{% elif dienst.uurcode_naam %} · {{ dienst.uurcode_naam }}{% endif %}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
     </div>
     <div class="tijden">{{ dienst.van }}–{{ dienst.tot }}</div>
   </div>

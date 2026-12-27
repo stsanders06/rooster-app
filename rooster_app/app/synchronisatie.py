@@ -441,6 +441,61 @@ def _bron_id(entry: dict) -> str | None:
     return None
 
 
+def _uurcodes_uit(payload) -> dict:
+    """Uurcodes uit het weekrooster. De sleutel is het id, als tekst."""
+    ruw = {}
+    if isinstance(payload, dict):
+        ruw = payload.get("hourCodes") or payload.get("hourcodes") or {}
+    if not isinstance(ruw, dict):
+        return {}
+    uit = {}
+    for sleutel, waarde in ruw.items():
+        if not isinstance(waarde, dict):
+            continue
+        uit[str(sleutel)] = waarde
+        if waarde.get("id") is not None:
+            uit[str(waarde["id"])] = waarde
+    return uit
+
+
+def _uurcode_van(entry: dict, uurcodes: dict) -> tuple[str, str]:
+    """Code en naam. Het weekrooster heeft de lijst, upcoming soms de naam zelf."""
+    code = str(entry.get("hourCode") or entry.get("hourcode") or "")
+    naam = str(
+        entry.get("hourCodeName")
+        or entry.get("hourCodeFullName")
+        or entry.get("hourcodeName")
+        or ""
+    )
+    hid = entry.get("hourCodeId")
+    if hid is not None and str(hid) in uurcodes:
+        bron = uurcodes[str(hid)]
+        code = code or str(bron.get("code") or "")
+        naam = naam or str(bron.get("fullName") or bron.get("name") or "")
+    return code, naam
+
+
+def _aanwezig_uit(entry: dict):
+    """True, False, of None als MyManus het veld niet meestuurde.
+
+    isPresence is het veld van het rooster. Ontbreekt het, dan blijft de
+    oude rij staan tot een volgende sync het wel heeft.
+    """
+    for sleutel in ("isPresence", "isPresent", "presence"):
+        if sleutel not in entry or entry[sleutel] is None:
+            continue
+        waarde = entry[sleutel]
+        if isinstance(waarde, str):
+            tekst = waarde.strip().lower()
+            if tekst in ("false", "0", "nee", "niet aanwezig"):
+                return False
+            if tekst in ("true", "1", "ja"):
+                return True
+            continue
+        return bool(waarde)
+    return None
+
+
 def _dienst_uit_entry(
     datum: date,
     entry: dict,
@@ -451,6 +506,7 @@ def _dienst_uit_entry(
     afdeling_code: str = "",
     bron_id: str | None = None,
     volgorde: int = 1,
+    uurcodes: dict | None = None,
 ) -> dict | None:
     if entry.get("startTime") is None or entry.get("endTime") is None:
         return None
@@ -467,6 +523,7 @@ def _dienst_uit_entry(
             span = (24 * 60 - start) + eind
         pauze = int(entry.get("breakTime") or 0)
         totaal = max(0, span - pauze)
+    code, naam = _uurcode_van(entry, uurcodes or {})
     return {
         "datum": datum,
         "start_minuten": start,
@@ -479,6 +536,9 @@ def _dienst_uit_entry(
         "afdeling_code": afdelingscode(afdeling_code),
         "afdeling_id": int(afdeling_id) if afdeling_id not in (None, "") else None,
         "pauzes": _pauze_lijst(entry),
+        "uurcode": code,
+        "uurcode_naam": naam,
+        "aanwezig": _aanwezig_uit(entry),
         "uniek": uid_dienst(datum, bron_id, volgorde),
     }
 
@@ -488,6 +548,7 @@ def diensten_uit_rooster(payload, winkel_fallback: str = "") -> list[dict]:
         return []
     afdelingen = payload.get("departments") or {}
     winkels = payload.get("nodes") or {}
+    uurcodes = _uurcodes_uit(payload)
     uit = []
     for dag in payload.get("schedule") or []:
         if not isinstance(dag, dict):
@@ -496,7 +557,7 @@ def diensten_uit_rooster(payload, winkel_fallback: str = "") -> list[dict]:
         if datum is None:
             continue
         uit.extend(_diensten_op_dag(
-            datum, dag.get("entries") or [], winkel_fallback, afdelingen, winkels
+            datum, dag.get("entries") or [], winkel_fallback, afdelingen, winkels, uurcodes
         ))
     return uit
 
@@ -511,11 +572,11 @@ def diensten_uit_komend(payload, winkel_fallback: str = "") -> list[dict]:
         datum = excel_naar_datum(int(sleutel))
         if datum is None:
             continue
-        uit.extend(_diensten_op_dag(datum, entries, winkel_fallback, {}, {}))
+        uit.extend(_diensten_op_dag(datum, entries, winkel_fallback, {}, {}, _uurcodes_uit(payload)))
     return uit
 
 
-def _diensten_op_dag(datum, entries, winkel_fallback, afdelingen, winkels) -> list[dict]:
+def _diensten_op_dag(datum, entries, winkel_fallback, afdelingen, winkels, uurcodes=None) -> list[dict]:
     """Volgorde telt alleen de diensten zonder id, in de volgorde van de API."""
     uit = []
     zonder_id = 0
@@ -543,6 +604,7 @@ def _diensten_op_dag(datum, entries, winkel_fallback, afdelingen, winkels) -> li
             afdeling_code,
             bron,
             volgorde,
+            uurcodes,
         )
         if dienst:
             uit.append(dienst)
@@ -886,16 +948,26 @@ def samenvatting_uit(payload) -> dict | None:
     if not isinstance(gekozen, dict):
         return None
     begin, eind = balans_uit_lijst(payload.get("balances"))
+    # realizedHours is wat MyManus als gewerkt ziet. Verlof dat als dienst
+    # op het rooster stond, zit daar al in; vacationUsed is dan 0.
+    # plusMinusGained is het plus/min van díe maand, niet per se
+    # realizedHours min de contracturen: MyManus kan andere uurcodes
+    # meenemen. compensationGained is de toeslag zelf, in minuten.
+    # Het lopende saldo: eind = begin + plusMinusGained + compensationGained.
+    gerealiseerd = _minuten_getal(payload.get("realizedHours"))
+    compensatie = _minuten_getal(payload.get("compensationGained"))
+    plusmin = _minuten_getal(payload.get("plusMinusGained"))
+    verlof = _minuten_getal(payload.get("vacationUsed"))
     return {
         "periode_id": gekozen.get("id"),
         "naam": gekozen.get("name") or "",
         "van": excel_naar_datum(gekozen.get("fromDate")),
         "tot": excel_naar_datum(gekozen.get("toDate")),
         "jaar": gekozen.get("year"),
-        "gerealiseerd_minuten": payload.get("realizedHours") or 0,
-        "compensatie_minuten": payload.get("compensationGained") or 0,
-        "plusmin_minuten": payload.get("plusMinusGained"),
-        "verlof_minuten": payload.get("vacationUsed") or 0,
+        "gerealiseerd_minuten": 0 if gerealiseerd is None else gerealiseerd,
+        "compensatie_minuten": 0 if compensatie is None else compensatie,
+        "plusmin_minuten": plusmin,
+        "verlof_minuten": 0 if verlof is None else verlof,
         "toeslagen": payload.get("allowances"),
         "manus_begin_minuten": begin,
         "manus_eind_minuten": eind,

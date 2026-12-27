@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.10.0
+
+- Bij vast maandloon is het loon van de maand alleen het vaste bedrag.
+  Uren boven of onder het contract gaan naar het urensaldo, niet meer als
+  extra uren op de strook. Pensioen, loonheffing, WGA en vakantiegeld
+  volgen dat vaste loon.
+- Verlof telt één keer. Staat er in de verlofreeks een dienst, dan tellen
+  alleen die diensten. Een lege dag in die week is geen extra uren, ook
+  niet als je geen vijf dagen werkt. Alleen een reeks zonder enige dienst
+  krijgt een terugval: de geboekte uren, of anders een vijfde van de
+  weekuren op een weekdag die je gewoonlijk werkt. Zonder rooster om dat
+  van af te leiden komen er geen uren bij.
+- Een dienst die MyManus als niet aanwezig, als verlof of als ziek
+  markeert, krijgt geen toeslag. Dat geldt voor elk contract, ook zonder
+  vast maandloon. De uren blijven meetellen waar dat hoort. Dat geldt
+  ook voor een verlofdienst in het weekend. Tik na de update op
+  Vernieuwen, zodat het rooster die markering opnieuw ophaalt.
+- Verlof telt ook bij een contract zonder vast maandloon één keer. Twee
+  verlofrecords voor dezelfde dagen tellen die dagen niet dubbel.
+- Alleen bij vast maandloon gaat de toeslag in tijd naar het urensaldo,
+  en gebruikt een afgesloten maand het plus/min dat MyManus zelf
+  meestuurt. Andere contracten houden plus/min als uren plus verlof min
+  het contract. Het saldo van MyManus kan nog verschillen, omdat hun
+  lopende saldo niet in januari op nul hoeft te beginnen. Bij een ander
+  contract blijft onder het plus/min van MyManus staan dat we dat cijfer
+  niet bij ons saldo optellen.
+
 ## 1.9.0
 
 - Het cao-uurloon volgt de datum. Tot en met 31 december 2026 blijven de
