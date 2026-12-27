@@ -26,6 +26,10 @@ def _vast(vanaf, tot=None, uren="30", loon="15", naam="Parttime"):
     rij["uren_per_week"] = uren
     rij["uurloon"] = loon
     rij["vast_maandloon"] = True
+    # Deze tests gaan over uren tegen het contract. De toeslag in tijd
+    # heeft een eigen test, anders telt een onrealistische dienst van
+    # 140 uur nog avonduren mee.
+    rij["toeslag_in_tijd"] = False
     return periode_uit_dict(rij)
 
 
@@ -146,24 +150,25 @@ def test_afgesloten_maand_komt_uit_mymanus_en_geplande_uit_het_rooster():
     open_maand = _maand(overzicht, 10)
     assert dicht.status == "definitief"
     assert dicht.gewerkt == Decimal("130.00")
-    assert dicht.plusmin == Decimal("0.00")
+    # plusMinusGained is 90 minuten, niet gerealiseerd plus verlof min contract.
+    assert dicht.plusmin == Decimal("1.50")
     assert dicht.manus_plusmin == Decimal("1.50")
     assert dicht.manus_eind == Decimal("5.00")
-    assert dicht.cumulatief == Decimal("0.00")
+    assert dicht.cumulatief == Decimal("1.50")
     assert dicht.cumulatief != dicht.manus_eind
 
     assert open_maand.status == "gepland"
     assert open_maand.gewerkt == Decimal("140.00")
     assert open_maand.plusmin == Decimal("10.00")
-    assert open_maand.cumulatief == Decimal("10.00")
+    assert open_maand.cumulatief == Decimal("11.50")
     assert open_maand.manus_eind is None
 
     t_m_oktober = overzicht.regel_voor(10)
-    assert t_m_oktober.cumulatief == Decimal("10.00")
+    assert t_m_oktober.cumulatief == Decimal("11.50")
     assert t_m_oktober.gepland_uren == Decimal("10.00")
     assert t_m_oktober.manus_uren == Decimal("5.00")
     assert t_m_oktober.manus_maand == "september"
-    assert t_m_oktober.indicatie == Decimal("150.00")
+    assert t_m_oktober.indicatie == Decimal("172.50")
     assert t_m_oktober.cumulatief != t_m_oktober.manus_uren
 
     t_m_september = overzicht.regel_voor(9)
@@ -173,7 +178,7 @@ def test_afgesloten_maand_komt_uit_mymanus_en_geplande_uit_het_rooster():
 
     assert _maand(overzicht, 11).status == "geen rooster"
     assert _maand(overzicht, 11).cumulatief is None
-    assert overzicht.projectie == Decimal("10.00")
+    assert overzicht.projectie == Decimal("11.50")
     assert overzicht.projectie_gepland == Decimal("10.00")
     assert overzicht.rooster_zin == (
         "November en december hebben nog geen rooster en zitten niet in dit getal."
@@ -351,6 +356,7 @@ def test_maandscherm_en_saldopagina_tonen_het_jaar(monkeypatch, client):
         "uren_per_week": "30",
         "uurloon": "15",
         "vast_maandloon": True,
+        "toeslag_in_tijd": False,
     }])
     opslag.bewaar_samenvatting({
         "periode_id": 9001,
@@ -371,12 +377,12 @@ def test_maandscherm_en_saldopagina_tonen_het_jaar(monkeypatch, client):
     maand = client.get("/?maand=2026-10", headers=INGRESS)
     html = maand.get_data(as_text=True)
     assert maand.status_code == 200
-    assert "Saldo dit jaar t/m oktober: <strong>+10,00 uur</strong>" in html
+    assert "Saldo dit jaar t/m oktober: <strong>+11,50 uur</strong>" in html
     assert "10,00 uur nog gepland" in html
     assert "Indicatie:" in html
-    assert "€ 150,00" in html
+    assert "€ 172,50" in html
     assert "Volgens MyManus: +5,00 uur (t/m september)" in html
-    assert "Los van deze telling." in html
+    assert "ander begin hebben dan januari" in html
     assert 'href="/saldo?jaar=2026"' in html
 
     saldo = client.get("/saldo?jaar=2026", headers=INGRESS)
@@ -417,6 +423,7 @@ def test_deels_begonnen_maand_staat_op_het_saldoscherm(monkeypatch, client):
         "uren_per_week": "30",
         "uurloon": "15",
         "vast_maandloon": True,
+        "toeslag_in_tijd": False,
     }])
     opslag.bewaar_diensten([
         _dienst(date(2026, 10, 10), 8 * 60, "ervoor"),
@@ -429,3 +436,75 @@ def test_deels_begonnen_maand_staat_op_het_saldoscherm(monkeypatch, client):
     maand = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
     assert "Saldo dit jaar t/m oktober" in maand
     assert "uur nog gepland" in maand
+
+
+def test_verlof_op_het_rooster_telt_niet_dubbel_in_het_saldo():
+    periode = _vast(date(2026, 10, 1))
+    dienst = _dienst(date(2026, 10, 21), 6 * 60, "verlof-op-rooster")
+    dienst["uurcode"] = "V"
+    dienst["uurcode_naam"] = "Verlof"
+    dienst["aanwezig"] = False
+    overzicht = _overzicht(
+        [periode],
+        diensten=[dienst],
+        verloven=[_verlof(date(2026, 10, 21), date(2026, 10, 21))],
+    )
+    oktober = _maand(overzicht, 10)
+    assert oktober.gewerkt == Decimal("6.00")
+    assert oktober.plusmin == Decimal("-124.00")
+
+
+def test_toeslag_in_tijd_gaat_naar_het_saldo():
+    rij = standaard_periode_dicts()[1]
+    rij["geldig_vanaf"] = "2026-10-01"
+    rij["geldig_tot"] = ""
+    rij["uren_per_week"] = "30"
+    rij["uurloon"] = "15"
+    rij["vast_maandloon"] = True
+    rij["toeslag_in_tijd"] = True
+    periode = periode_uit_dict(rij)
+    # Zondag 11 oktober 2026, 09:00-17:00: 8 uur à 50% is 4 uur toeslag.
+    dienst = {
+        "datum": date(2026, 10, 11),
+        "start_minuten": 9 * 60,
+        "eind_minuten": 17 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 8 * 60,
+        "pauzes": [],
+        "uniek": "zondag",
+        "aanwezig": True,
+    }
+    overzicht = _overzicht([periode], diensten=[dienst])
+    oktober = _maand(overzicht, 10)
+    assert oktober.gewerkt == Decimal("8.00")
+    assert oktober.toeslag_uren == Decimal("4")
+    assert oktober.plusmin == Decimal("-118.00")
+
+
+def test_afgesloten_maand_telt_compensatie_bij_plusmin_van_mymanus():
+    rij = standaard_periode_dicts()[1]
+    rij["geldig_vanaf"] = "2026-09-01"
+    rij["uurloon"] = "15"
+    rij["vast_maandloon"] = True
+    rij["toeslag_in_tijd"] = True
+    periode = periode_uit_dict(rij)
+    september = {
+        "periode_id": 9002,
+        "naam": "september 2026",
+        "van": date(2026, 9, 1),
+        "tot": date(2026, 9, 30),
+        "jaar": 2026,
+        "gerealiseerd_minuten": 120 * 60,
+        "compensatie_minuten": 90,
+        "plusmin_minuten": 60,
+        "verlof_minuten": 0,
+        "manus_begin_minuten": 0,
+        "manus_eind_minuten": 150,
+    }
+    overzicht = _overzicht([periode], samenvattingen=[september], vandaag=date(2026, 10, 10))
+    dicht = _maand(overzicht, 9)
+    assert dicht.plusmin == Decimal("2.50")
+    assert dicht.toeslag_uren == Decimal("1.5")
+    # eind = begin + plus/min + compensatie: 0 + 60 + 90 = 150 minuten.
+    assert dicht.manus_eind == Decimal("2.50")
+    assert dicht.cumulatief == dicht.manus_eind

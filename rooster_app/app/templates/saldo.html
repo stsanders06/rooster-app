@@ -11,7 +11,7 @@
 
 <section class="kaart">
   <h2>Urensaldo</h2>
-  <p class="zacht">Alleen een periode met vast maandloon. Verlof telt mee als gewerkt. Een afgesloten maand komt uit MyManus; de rest staat op het rooster en is gepland. Het jaar begint weer op nul.</p>
+  <p class="zacht">Alleen een periode met vast maandloon. Verlof telt één keer: de uren op het rooster, of zonder dienst de geboekte uren. Een afgesloten maand gebruikt het plus/min van MyManus. Staat de toeslag op omzetten in tijd, dan telt die mee. De rest staat op het rooster en is gepland. Het jaar begint weer op nul.</p>
   {% if not s.maanden %}
   <p class="leeg">In {{ s.jaar }} is er geen periode met vast maandloon.</p>
   {% else %}
@@ -45,8 +45,11 @@
         <dd>{% if rij.cumulatief is not none %}{{ rij.cumulatief|uren_teken }}{% else %}—{% endif %}</dd>
       </div>
     </dl>
+    {% if rij.toeslag_uren %}
+    <p class="zacht">Toeslag in tijd: {{ rij.toeslag_uren|uu_mm }} uur, meegeteld in plus/min.</p>
+    {% endif %}
     {% if rij.manus_plusmin is not none or rij.manus_eind is not none %}
-    <p class="zacht">Volgens MyManus:{% if rij.manus_plusmin is not none %} plus/min {{ rij.manus_plusmin|uren_teken }}{% endif %}{% if rij.manus_eind is not none %} · saldo {{ rij.manus_eind|uren_teken }}{% endif %}. Los van deze telling.</p>
+    <p class="zacht">Volgens MyManus:{% if rij.manus_plusmin is not none %} plus/min {{ rij.manus_plusmin|uren_teken }}{% endif %}{% if rij.manus_eind is not none %} · saldo {{ rij.manus_eind|uren_teken }}{% endif %}.</p>
     {% endif %}
   </div>
   {% endfor %}

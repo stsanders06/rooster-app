@@ -199,7 +199,7 @@ def test_contracturen_zijn_weekuren_maal_52_gedeeld_door_12():
     assert contracturen_per_maand(_periode(uren_per_week=Decimal("12"))) == Decimal("52.00")
 
 
-def test_vast_maandloon_betaalt_het_contract_en_uren_erboven():
+def test_vast_maandloon_betaalt_alleen_het_vaste_loon():
     periode = _periode(
         vast_maandloon=True,
         all_in=False,
@@ -214,10 +214,12 @@ def test_vast_maandloon_betaalt_het_contract_en_uren_erboven():
     assert onder.vakantiegeld_opbouw == Decimal("104.00")
 
     boven = deel_uit_uren(2026, 10, Decimal("110"), [], periode, [periode], verlof_uren=Decimal("30"))
-    assert boven.extra_uren == Decimal("10.00")
+    assert boven.extra_uren == Decimal("0")
     assert boven.basis_bedrag == Decimal("1300.00")
-    assert boven.salaris == Decimal("1400.00")
+    assert boven.salaris == Decimal("1300.00")
     assert boven.plusmin == Decimal("10.00")
+    assert boven.bruto == boven.salaris
+    assert boven.vakantiegeld_opbouw == Decimal("104.00")
 
 
 def test_opgebouwd_vakantiegeld_zit_niet_in_het_netto():
@@ -313,6 +315,117 @@ def test_verlofdagen_tellen_als_een_vijfde_van_de_week():
         2026, 11, periode,
     )
     assert deeldag == Decimal("0")
+
+
+def test_verlof_op_het_rooster_telt_niet_nog_een_keer():
+    from overzicht import delen_van_maand, verlofuren_in_maand
+
+    periode = _periode(
+        uren_per_week=Decimal("30"),
+        vast_maandloon=True,
+        all_in=False,
+        vakantiegeld_maandelijks=False,
+        flex_verlof_percentage=Decimal("0"),
+        uurloon=Decimal("10"),
+    )
+    # 4 november heeft al een dienst van 6 uur, gemarkeerd als verlof.
+    dienst = {
+        "datum": date(2026, 11, 4),
+        "start_minuten": 9 * 60,
+        "eind_minuten": 15 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 6 * 60,
+        "pauzes": [],
+        "uurcode": "V",
+        "uurcode_naam": "Verlof",
+        "aanwezig": False,
+        "uniek": "verlof-dienst",
+    }
+    verlof = [{"van": date(2026, 11, 4), "tot": date(2026, 11, 5)}]
+    extra = verlofuren_in_maand(verlof, 2026, 11, periode, [dienst])
+    # 4 november zit al in de dienst. 5 november heeft geen dienst: 6 uur.
+    assert extra == Decimal("6.00")
+    deel = delen_van_maand(2026, 11, [dienst], [], [periode], verlof)[0]
+    assert deel.uren == Decimal("6.00")
+    assert deel.verlof_uren == Decimal("6.00")
+    assert deel.plusmin == Decimal("-118.00")
+    assert deel.toeslagen == []
+
+
+def test_verlof_zonder_dienst_gebruikt_geboekte_uren():
+    from overzicht import verlofuren_in_maand
+
+    periode = _periode(uren_per_week=Decimal("30"))
+    uren = verlofuren_in_maand(
+        [{"van": date(2026, 11, 4), "tot": date(2026, 11, 4), "uren_minuten": 5 * 60}],
+        2026, 11, periode, [],
+    )
+    assert uren == Decimal("5.00")
+
+
+def test_feestdag_niet_aanwezig_krijgt_geen_toeslag():
+    from overzicht import delen_van_maand
+
+    periode = _periode(
+        uren_per_week=Decimal("12"),
+        vast_maandloon=False,
+        feestdag_percentage=Decimal("100"),
+        uurloon=Decimal("10"),
+        all_in=False,
+        vakantiegeld_maandelijks=False,
+        flex_verlof_percentage=Decimal("0"),
+    )
+    # 2e paasdag 2026. Zelfde uren, maar niet aanwezig: geen 100%.
+    dienst = {
+        "datum": date(2026, 4, 6),
+        "start_minuten": 10 * 60,
+        "eind_minuten": 16 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 6 * 60,
+        "pauzes": [],
+        "uurcode": "FT",
+        "uurcode_naam": "FT (N) Feestdag (totaal) (FT)",
+        "aanwezig": False,
+        "uniek": "feestdag-afwezig",
+    }
+    deel = delen_van_maand(2026, 4, [dienst], [], [periode], [])[0]
+    assert deel.uren == Decimal("6.00")
+    assert deel.toeslagen == []
+    aanwezig = dict(dienst, aanwezig=True, uurcode="FT", uurcode_naam="Feestdag")
+    wel = delen_van_maand(2026, 4, [aanwezig], [], [periode], [])[0]
+    assert wel.toeslagen == [(Decimal("6.00"), Decimal("100"), Decimal("60.00"))]
+
+
+def test_oude_dienst_op_verlofdag_valt_terug_op_het_verlofboek():
+    from overzicht import delen_van_maand
+
+    periode = _periode(
+        uren_per_week=Decimal("30"),
+        vast_maandloon=True,
+        all_in=False,
+        toeslag_in_tijd=True,
+        avond_vanaf=21 * 60,
+        avond_percentage=Decimal("50"),
+        uurloon=Decimal("10"),
+        flex_verlof_percentage=Decimal("0"),
+        vakantiegeld_maandelijks=False,
+    )
+    # Geen aanwezig-veld: de rij is van vóór de nieuwe sync.
+    dienst = {
+        "datum": date(2026, 11, 4),
+        "start_minuten": 18 * 60,
+        "eind_minuten": 23 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 5 * 60,
+        "pauzes": [],
+        "uniek": "oud-zonder-veld",
+    }
+    deel = delen_van_maand(
+        2026, 11, [dienst], [], [periode],
+        [{"van": date(2026, 11, 4), "tot": date(2026, 11, 4)}],
+    )[0]
+    assert deel.uren == Decimal("5.00")
+    assert deel.toeslagen == []
 
 
 def test_zondag_telt_de_hele_dag_en_niet_ook_de_avond():
@@ -775,3 +888,26 @@ def test_alleen_de_periode_met_vast_maandloon_zet_de_toeslag_standaard_om_in_tij
     hulpkracht, parttime = [periode_uit_dict(rij) for rij in standaard_periode_dicts()]
     assert not hulpkracht.toeslag_in_tijd
     assert parttime.toeslag_in_tijd
+
+
+def test_afgesloten_plusmin_volgt_mymanus_en_telt_de_toeslag_erbij():
+    periode = _periode(
+        vast_maandloon=True,
+        all_in=False,
+        vakantiegeld_maandelijks=False,
+        toeslag_in_tijd=True,
+        uren_per_week=Decimal("30"),
+        uurloon=Decimal("10"),
+        flex_verlof_percentage=Decimal("0"),
+    )
+    deel = deel_uit_uren(
+        2026, 10, Decimal("120"), [(Decimal("10"), Decimal("50"))],
+        periode, [periode],
+        verlof_uren=Decimal("10"),
+        definitief=True,
+        plusmin_manus=Decimal("1.50"),
+    )
+    # MyManus plus/min 1,50 plus 5 uur toeslag in tijd.
+    assert deel.toeslag_verdiend == Decimal("5")
+    assert deel.plusmin == Decimal("6.50")
+    assert deel.salaris == Decimal("1300.00")

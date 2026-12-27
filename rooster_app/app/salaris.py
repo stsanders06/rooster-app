@@ -9,10 +9,11 @@ op bijzondere uren, overwerk boven 9 uur per dag of gemiddeld 40 uur per
 week, en bij all-in het uitbetaalde verlof plus 8% vakantiegeld daarover.
 Het uurloon uit de schaal hangt van de datum af: tot en met 2026 de tabel
 van 1 juli 2026, vanaf 1 januari 2027 de tabel van die dag.
-Een periode met vast maandloon betaalt de contracturen (weekuren × 52/12)
-maal het uurloon, en uren erboven tegen het gewone uurloon tot de
-overwerkgrens. Opgebouwd vakantiegeld blijft een reservering: het staat
-op het scherm, maar niet in het netto van de maand.
+Een periode met vast maandloon betaalt alleen de contracturen
+(weekuren × 52/12) maal het uurloon. Plus- en minuren gaan naar het
+urensaldo, niet naar de strook van die maand. Pensioen, loonheffing,
+WGA en vakantiegeld volgen dat vaste loon. Opgebouwd vakantiegeld blijft
+een reservering: het staat op het scherm, maar niet in het netto.
 """
 from __future__ import annotations
 
@@ -219,7 +220,7 @@ def standaard_periode_dicts() -> list[dict]:
             "all_in": False,
             "vakantiegeld_maandelijks": False,
             # Vast maandloon: de contracturen worden betaald, ook bij verlof.
-            # Uren boven het contract komen er los bij.
+            # Plus- en minuren gaan naar het saldo, niet naar de strook.
             "vast_maandloon": True,
             # MyManus: Compensatie overgezet, betalen 0:00.
             "toeslag_in_tijd": True,
@@ -750,8 +751,17 @@ class Deel:
     @property
     def plusmin(self) -> Decimal:
         # Verlof telt als gewerkt. Een vrije dag hoort het contract niet
-        # als minuren te laten zien.
-        return rond_uren(self.uren + self.verlof_uren - self.contracturen)
+        # als minuren te laten zien. Bij een afgesloten maand is
+        # plusmin_manus het cijfer van MyManus: dat is niet altijd
+        # gerealiseerde uren min het contract. De toeslag in tijd komt
+        # daar nog bij, net als bij het lopende saldo van MyManus.
+        if self.definitief and self.plusmin_manus is not None:
+            basis = self.plusmin_manus
+        else:
+            basis = self.uren + self.verlof_uren - self.contracturen
+        if self.toeslag_in_tijd:
+            basis += self.toeslag_verdiend
+        return rond_uren(basis)
 
     @property
     def extra_bedrag(self) -> Decimal:
@@ -837,10 +847,6 @@ def _gemengde_bedragen(periode: Periode, contracturen: Decimal, stukken: list[di
 
     dagen_maand = dagen_in_maand(werk_jaar, werk_maand)
     contract_stukken = _contract_per_stuk(contracturen, stukken, dagen_maand)
-    telling = rond_uren(sum((_dec(stuk["uren"]) + _dec(stuk.get("verlof_uren") or 0) for stuk in stukken), Decimal(0)))
-    boven_contract = periode.vast_maandloon and telling > contracturen
-    onder_contract = periode.vast_maandloon and telling <= contracturen
-
     loon_delen = []
     salaris = Decimal(0)
     basis_bedrag = Decimal(0)
@@ -860,25 +866,18 @@ def _gemengde_bedragen(periode: Periode, contracturen: Decimal, stukken: list[di
         loon = stuk["uurloon"]
         uren = rond_uren(_dec(stuk["uren"]))
         verlof = rond_uren(_dec(stuk.get("verlof_uren") or 0))
-        stuk_telling = rond_uren(uren + verlof)
         if not periode.vast_maandloon:
             stuk_basis = geld(uren * loon)
             stuk_extra_uren = Decimal(0)
             stuk_extra_bedrag = Decimal(0)
             stuk_salaris = stuk_basis
-        elif onder_contract:
-            # Onder het contract betaalt elke kalenderdag zijn eigen tarief.
+        else:
+            # Vast maandloon: elke kalenderdag zijn eigen tarief, naar rato
+            # van de contracturen. Meer of minder uren wijzigen het loon niet.
             stuk_basis = geld(stuk_contract * loon)
             stuk_extra_uren = Decimal(0)
             stuk_extra_bedrag = Decimal(0)
             stuk_salaris = stuk_basis
-        else:
-            # Boven het contract: de gewerkte uren van dit stuk tegen dít tarief.
-            # Het contract zelf zit in die uren; extra is het overschot van de maand.
-            stuk_basis = geld(stuk_contract * loon)
-            stuk_salaris = geld(stuk_telling * loon)
-            stuk_extra_uren = rond_uren(max(Decimal(0), stuk_telling - stuk_contract))
-            stuk_extra_bedrag = geld(stuk_salaris - stuk_basis)
         basis_bedrag += stuk_basis
         salaris += stuk_salaris
         extra_uren += stuk_extra_uren
@@ -919,13 +918,10 @@ def _gemengde_bedragen(periode: Periode, contracturen: Decimal, stukken: list[di
         for percentage, (uren, bedrag) in sorted(toeslag_per_pct.items())
         if uren > 0
     ]
-    if periode.vast_maandloon and not boven_contract:
+    if periode.vast_maandloon:
         extra_uren = Decimal(0)
         extra_bedrag = Decimal(0)
         pensioen_uren = contracturen
-    elif periode.vast_maandloon:
-        extra_uren = rond_uren(max(Decimal(0), telling - contracturen))
-        pensioen_uren = rond_uren(contracturen + extra_uren)
     else:
         extra_uren = Decimal(0)
         extra_bedrag = Decimal(0)
@@ -970,8 +966,9 @@ def deel_uit_uren(
 
     `toeslagen` is een lijst van (uren, percentage). De uren zijn de uren
     waarover de toeslag wordt berekend, niet de toeslag zelf: 8 uur à
-    50% geeft een half uurloon extra. `verlof_uren` tellen mee in plus/min
-    en, bij vast maandloon, in de uren boven het contract.
+    50% geeft een half uurloon extra. `verlof_uren` tellen mee in plus/min.
+    Bij vast maandloon wijzigen ze het loon niet: het verschil gaat naar
+    het saldo.
 
     `loonstukken` is gevuld als het cao-tarief midden in de maand wisselt.
     Elk stuk heeft eigen uren en een eigen uurloon; de loonheffing blijft
@@ -1059,13 +1056,12 @@ def deel_uit_uren(
         loon_delen = gemengd["loon_delen"]
     else:
         if periode.vast_maandloon:
-            # Het maandloon staat vast. Minuren blijven een saldo, ze gaan niet
-            # van het loon af. Uren boven het contract, verlof meegerekend, wel.
-            telling = rond_uren(uren + verlof_uren)
-            extra_uren = rond_uren(max(Decimal(0), telling - contracturen))
+            # Het maandloon staat vast. Plus- en minuren blijven een saldo,
+            # ze gaan niet van het loon af en komen er niet bij.
+            extra_uren = Decimal(0)
             basis_bedrag = geld(contracturen * loon)
-            salaris = geld(basis_bedrag + geld(extra_uren * loon))
-            pensioen_uren = rond_uren(contracturen + extra_uren)
+            salaris = basis_bedrag
+            pensioen_uren = contracturen
         else:
             extra_uren = Decimal(0)
             basis_bedrag = geld(uren * loon)
