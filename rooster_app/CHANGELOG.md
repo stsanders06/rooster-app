@@ -6,13 +6,16 @@
   Uren boven of onder het contract gaan naar het urensaldo, niet meer als
   extra uren op de strook. Pensioen, loonheffing, WGA en vakantiegeld
   volgen dat vaste loon.
-- Verlof telt één keer. Staat de vrije dag al als dienst op het rooster,
-  dan komen die uren niet nog een keer bij. Alleen een goedgekeurde
-  verlofdag zonder dienst telt extra: de geboekte uren, of anders een
-  vijfde van de weekuren.
+- Verlof telt één keer. Staat er in de verlofreeks een dienst, dan tellen
+  alleen die diensten. Een lege dag in die week is geen extra uren, ook
+  niet als je geen vijf dagen werkt. Alleen een reeks zonder enige dienst
+  krijgt een terugval: de geboekte uren, of anders een vijfde van de
+  weekuren op een weekdag die je gewoonlijk werkt. Zonder rooster om dat
+  van af te leiden komen er geen uren bij.
 - Een dienst die MyManus als niet aanwezig of als verlof markeert, krijgt
-  geen toeslag. De uren blijven meetellen waar dat hoort. Tik na de
-  update op Vernieuwen, zodat het rooster die markering opnieuw ophaalt.
+  geen toeslag. De uren blijven meetellen waar dat hoort. Dat geldt ook
+  voor een verlofdienst in het weekend. Tik na de update op Vernieuwen,
+  zodat het rooster die markering opnieuw ophaalt.
 - Staat de toeslag op omzetten in tijd, dan gaat hij naar het urensaldo.
   Het maandscherm en Saldo rekenen hetzelfde.
 - Een afgesloten maand gebruikt het plus/min dat MyManus zelf meestuurt.

@@ -295,16 +295,16 @@ def test_toeslag_volgt_de_vensters_van_de_cao():
     assert feestdag == [(Decimal("6.00"), Decimal("100"))]
 
 
-def test_verlofdagen_tellen_als_een_vijfde_van_de_week():
+def test_verlof_zonder_rooster_verzint_geen_weekdagen():
     from overzicht import verlofuren_in_maand
 
     periode = _periode(uren_per_week=Decimal("30"))
-    # 4 en 5 november 2026 zijn woensdag en donderdag: twee werkdagen.
+    # Zonder rooster is niet te zien op welke dagen iemand werkt.
     uren = verlofuren_in_maand(
         [{"van": date(2026, 11, 4), "tot": date(2026, 11, 5)}],
         2026, 11, periode,
     )
-    assert uren == Decimal("12.00")
+    assert uren == Decimal("0")
     weekend = verlofuren_in_maand(
         [{"van": date(2026, 11, 7), "tot": date(2026, 11, 8)}],
         2026, 11, periode,
@@ -315,6 +315,58 @@ def test_verlofdagen_tellen_als_een_vijfde_van_de_week():
         2026, 11, periode,
     )
     assert deeldag == Decimal("0")
+
+
+def test_verlofreeks_met_enkele_diensten_telt_lege_dagen_niet_bij():
+    from overzicht import delen_van_maand, verlofuren_in_maand
+
+    periode = _periode(
+        uren_per_week=Decimal("30"),
+        vast_maandloon=True,
+        all_in=False,
+        vakantiegeld_maandelijks=False,
+        flex_verlof_percentage=Decimal("0"),
+        uurloon=Decimal("10"),
+    )
+    # Week van 2 tot en met 8 november 2026. Gewoonlijk maandag tot en met
+    # donderdag. Vrijdag hoort niet bij het rooster, ook niet in het verlof.
+    diensten = []
+    for dag, uniek in (
+        (date(2026, 11, 2), "ma"),
+        (date(2026, 11, 3), "di"),
+        (date(2026, 11, 4), "wo"),
+        (date(2026, 11, 5), "do"),
+    ):
+        diensten.append({
+            "datum": dag,
+            "start_minuten": 9 * 60,
+            "eind_minuten": 16 * 60 + 30,
+            "pauze_minuten": 0,
+            "totaal_minuten": 450,
+            "pauzes": [],
+            "uurcode": "V",
+            "uurcode_naam": "Verlof",
+            "aanwezig": False,
+            "uniek": uniek,
+        })
+    # Een gewone werkdag buiten het verlof, zodat het patroon zichtbaar is.
+    diensten.append({
+        "datum": date(2026, 11, 9),
+        "start_minuten": 9 * 60,
+        "eind_minuten": 16 * 60 + 30,
+        "pauze_minuten": 0,
+        "totaal_minuten": 450,
+        "pauzes": [],
+        "aanwezig": True,
+        "uniek": "ma-erna",
+    })
+    verlof = [{"van": date(2026, 11, 2), "tot": date(2026, 11, 8)}]
+    extra = verlofuren_in_maand(verlof, 2026, 11, periode, diensten)
+    assert extra == Decimal("0")
+    deel = delen_van_maand(2026, 11, diensten, [], [periode], verlof)[0]
+    assert deel.uren == Decimal("37.50")
+    assert deel.verlof_uren == Decimal("0")
+    assert deel.plusmin == Decimal("-92.50")
 
 
 def test_verlof_op_het_rooster_telt_niet_nog_een_keer():
@@ -343,13 +395,37 @@ def test_verlof_op_het_rooster_telt_niet_nog_een_keer():
     }
     verlof = [{"van": date(2026, 11, 4), "tot": date(2026, 11, 5)}]
     extra = verlofuren_in_maand(verlof, 2026, 11, periode, [dienst])
-    # 4 november zit al in de dienst. 5 november heeft geen dienst: 6 uur.
-    assert extra == Decimal("6.00")
+    # De reeks heeft een dienst, dus 5 november krijgt geen extra uren.
+    assert extra == Decimal("0")
     deel = delen_van_maand(2026, 11, [dienst], [], [periode], verlof)[0]
     assert deel.uren == Decimal("6.00")
-    assert deel.verlof_uren == Decimal("6.00")
-    assert deel.plusmin == Decimal("-118.00")
+    assert deel.verlof_uren == Decimal("0")
+    assert deel.plusmin == Decimal("-124.00")
     assert deel.toeslagen == []
+
+
+def test_lege_verlofreeks_volgt_de_gewone_weekdagen():
+    from overzicht import verlofuren_in_maand
+
+    periode = _periode(uren_per_week=Decimal("30"))
+    # Buiten het verlof staat er alleen op woensdag een dienst.
+    rooster = [{
+        "datum": date(2026, 11, 11),
+        "start_minuten": 9 * 60,
+        "eind_minuten": 15 * 60,
+        "totaal_minuten": 6 * 60,
+        "uniek": "woensdag",
+    }]
+    woensdag = verlofuren_in_maand(
+        [{"van": date(2026, 11, 4), "tot": date(2026, 11, 4)}],
+        2026, 11, periode, rooster,
+    )
+    vrijdag = verlofuren_in_maand(
+        [{"van": date(2026, 11, 6), "tot": date(2026, 11, 6)}],
+        2026, 11, periode, rooster,
+    )
+    assert woensdag == Decimal("6.00")
+    assert vrijdag == Decimal("0")
 
 
 def test_verlof_zonder_dienst_gebruikt_geboekte_uren():
@@ -426,6 +502,38 @@ def test_oude_dienst_op_verlofdag_valt_terug_op_het_verlofboek():
     )[0]
     assert deel.uren == Decimal("5.00")
     assert deel.toeslagen == []
+
+
+def test_oude_weekenddienst_op_verlof_krijgt_geen_toeslag():
+    from overzicht import delen_van_maand
+
+    periode = _periode(
+        uren_per_week=Decimal("30"),
+        vast_maandloon=False,
+        all_in=False,
+        zondag_percentage=Decimal("50"),
+        uurloon=Decimal("10"),
+        flex_verlof_percentage=Decimal("0"),
+        vakantiegeld_maandelijks=False,
+    )
+    # 8 november 2026 is zondag. Geen aanwezig-veld, wel een verlofregel.
+    dienst = {
+        "datum": date(2026, 11, 8),
+        "start_minuten": 10 * 60,
+        "eind_minuten": 16 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 6 * 60,
+        "pauzes": [],
+        "uniek": "zondag-verlof",
+    }
+    deel = delen_van_maand(
+        2026, 11, [dienst], [], [periode],
+        [{"van": date(2026, 11, 8), "tot": date(2026, 11, 8)}],
+    )[0]
+    assert deel.uren == Decimal("6.00")
+    assert deel.toeslagen == []
+    zonder_verlof = delen_van_maand(2026, 11, [dienst], [], [periode], [])[0]
+    assert zonder_verlof.toeslagen == [(Decimal("6.00"), Decimal("50"), Decimal("30.00"))]
 
 
 def test_zondag_telt_de_hele_dag_en_niet_ook_de_avond():

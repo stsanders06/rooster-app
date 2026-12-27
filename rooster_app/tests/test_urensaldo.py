@@ -82,7 +82,7 @@ def test_eerste_maand_telt_naar_rato_en_negeert_uren_ervoor():
     """15 oktober is dag 15 van 31. Contracturen × 17/31, niet de volle 130.
 
     Een dienst en een vrije dag vóór de start horen er niet bij. Verlof
-    erna wel: een vijfde van de weekuren.
+    erna zonder dienst telt alleen als die weekdag elders gewerkt wordt.
     """
     periode = _vast(date(2026, 10, 15))
     overzicht = _overzicht(
@@ -101,11 +101,13 @@ def test_eerste_maand_telt_naar_rato_en_negeert_uren_ervoor():
     assert oktober.naar_rato
     assert oktober.contracturen == Decimal("71.29")
     assert oktober.contracturen != contracturen_per_maand(periode)
-    assert oktober.gewerkt == Decimal("21.50")
-    assert oktober.plusmin == Decimal("-49.79")
+    # 21 oktober is woensdag. Het rooster heeft alleen vrijdag en dinsdag,
+    # dus die lege verlofdag krijgt geen verzonnen uren.
+    assert oktober.gewerkt == Decimal("15.50")
+    assert oktober.plusmin == Decimal("-55.79")
     assert oktober.status == "gepland"
-    assert oktober.cumulatief == Decimal("-49.79")
-    assert overzicht.regel_voor(10).gepland_uren == Decimal("-49.79")
+    assert oktober.cumulatief == Decimal("-55.79")
+    assert overzicht.regel_voor(10).gepland_uren == Decimal("-55.79")
     assert overzicht.regel_voor(10).heeft_gepland
 
 
@@ -452,6 +454,28 @@ def test_verlof_op_het_rooster_telt_niet_dubbel_in_het_saldo():
     oktober = _maand(overzicht, 10)
     assert oktober.gewerkt == Decimal("6.00")
     assert oktober.plusmin == Decimal("-124.00")
+
+
+def test_verlofweek_met_vier_diensten_telt_geen_lege_vrijdag():
+    periode = _vast(date(2026, 11, 1))
+    diensten = []
+    for dag in (2, 3, 4, 5):
+        dienst = _dienst(date(2026, 11, dag), 450, f"verlof-{dag}")
+        dienst["uurcode"] = "V"
+        dienst["uurcode_naam"] = "Verlof"
+        dienst["aanwezig"] = False
+        diensten.append(dienst)
+    diensten.append(_dienst(date(2026, 11, 9), 450, "maandag-erna"))
+    overzicht = _overzicht(
+        [periode],
+        diensten=diensten,
+        verloven=[_verlof(date(2026, 11, 2), date(2026, 11, 8))],
+        vandaag=date(2026, 11, 10),
+    )
+    november = _maand(overzicht, 11)
+    # Vier diensten van 7,50 plus de maandag erna. Geen 6 uur voor vrijdag.
+    assert november.gewerkt == Decimal("37.50")
+    assert november.plusmin == Decimal("-92.50")
 
 
 def test_toeslag_in_tijd_gaat_naar_het_saldo():

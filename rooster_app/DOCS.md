@@ -120,18 +120,26 @@ Instellingen.
 Het contract per maand is de weekuren × 52/12. Dertig uur per week is daarmee
 130 uur, niet dertig keer het aantal dagen gedeeld door zeven. Verlof telt
 één keer. MyManus laat een verlofdienst op het rooster staan; die uren
-zitten al in het roostertotaal. Alleen een goedgekeurde hele verlofdag
-zónder dienst telt nog extra: de uren die MyManus op het verlof zette,
-anders een vijfde van de weekuren op maandag tot en met vrijdag. Het
-weekend telt niet. Verlof dat maar een deel van de dag is, telt niet als
-hele vrije dag. Een open aanvraag telt nog niet mee.
+zitten al in het roostertotaal. Staat er in de verlofreeks ook maar één
+dienst, dan zijn die diensten de hele telling. Een lege dag in die reeks
+is een dag waarop niet gewerkt wordt, geen extra uren. Dat geldt ook bij
+een parttime rooster van bijvoorbeeld vier dagen.
+
+Alleen een goedgekeurde verlofreeks zonder enige dienst krijgt een
+terugval. Staan er uren op het verlof, dan die. Anders een vijfde van de
+weekuren, maar alleen op een weekdag die buiten het verlof wél op het
+rooster staat. Is er geen rooster om dat patroon van af te leiden, dan
+komen er geen uren bij: liever te weinig dan uren op een dag waarop
+iemand nooit werkt. Verlof dat maar een deel van de dag is, telt niet
+als hele vrije dag. Een open aanvraag telt nog niet mee.
 
 Diensten die MyManus als niet aanwezig of als verlof markeert, houden hun
 uren waar dat hoort, maar krijgen geen toeslag. Dat leest de app uit
 `isPresence` en de uurcode van het rooster. Tot die velden opnieuw zijn
-opgehaald, geldt een hele verlofdag uit het verlofboek als terugval. Een
-feestdag met "Niet aanwezig" heeft vaak geen verlofregel: zonder het
-aanwezigheidsveld kan die toeslag dan nog even blijven staan.
+opgehaald, geldt een hele verlofdag uit het verlofboek als terugval, ook
+op zaterdag en zondag. Een feestdag met "Niet aanwezig" heeft vaak geen
+verlofregel: zonder het aanwezigheidsveld kan die toeslag dan nog even
+blijven staan.
 
 Bij vast maandloon is het loon van de maand alleen de contracturen maal
 het uurloon. Plus- en minuren gaan naar het urensaldo, niet naar de

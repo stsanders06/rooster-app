@@ -8,8 +8,9 @@ Alleen dagen die onder een periode met vast maandloon vallen tellen mee.
 De eerste of laatste maand van zo'n periode is naar rato van de kalenderdagen:
 contracturen van een volle maand maal dagen in de periode gedeeld door de
 dagen van de maand. Verlof telt als gewerkt, dezelfde regel als de plus/min
-op het maandscherm: een dienst op het rooster telt één keer, een vrije
-dag zonder dienst alleen als terugval.
+op het maandscherm. Staat er in de verlofreeks een dienst, dan tellen
+alleen die diensten. Een reeks zonder enige dienst krijgt alleen een
+terugval als het rooster laat zien op welke weekdagen er gewerkt wordt.
 
 Een afgesloten maand komt uit de periodesamenvatting van MyManus. Daar
 is plusMinusGained het plus/min van die maand, en compensationGained de
@@ -364,7 +365,6 @@ def _gewerkt_uit_rooster(jaar, maand, perioden, diensten, verloven) -> Decimal:
     from overzicht import verlofuren_in_maand
 
     minuten = 0
-    van_deze_maand = []
     for dienst in diensten:
         dag = dienst["datum"]
         if dag.year != jaar or dag.month != maand:
@@ -373,7 +373,6 @@ def _gewerkt_uit_rooster(jaar, maand, perioden, diensten, verloven) -> Decimal:
         if periode is None or not periode.vast_maandloon:
             continue
         minuten += int(dienst.get("totaal_minuten") or 0)
-        van_deze_maand.append(dienst)
     uren = Decimal(minuten) / Decimal(60)
     gezien: set[int] = set()
     dagen = dagen_in_maand(jaar, maand)
@@ -385,7 +384,9 @@ def _gewerkt_uit_rooster(jaar, maand, perioden, diensten, verloven) -> Decimal:
         if id(periode) in gezien:
             continue
         gezien.add(id(periode))
-        uren += verlofuren_in_maand(verloven, jaar, maand, periode, van_deze_maand)
+        # Alle diensten, niet alleen deze maand: een dienst later in
+        # dezelfde verlofreeks hoort de terugval tegen te houden.
+        uren += verlofuren_in_maand(verloven, jaar, maand, periode, diensten)
     return rond_uren(uren)
 
 
