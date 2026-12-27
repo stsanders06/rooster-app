@@ -538,6 +538,44 @@ def test_afgesloten_maand_telt_compensatie_bij_plusmin_van_mymanus():
     assert dicht.cumulatief == dicht.manus_eind
 
 
+def test_saldo_telt_lege_verlofreeks_alleen_op_gewone_weekdagen():
+    periode = _vast(date(2026, 11, 1))
+    # Geen dienst in het verlof. Woensdag 11 november is een gewone werkdag.
+    overzicht = _overzicht(
+        [periode],
+        diensten=[_dienst(date(2026, 11, 11), 6 * 60, "woensdag")],
+        verloven=[_verlof(date(2026, 11, 4), date(2026, 11, 4))],
+        vandaag=date(2026, 11, 12),
+    )
+    november = _maand(overzicht, 11)
+    # 6 uur dienst plus 6 uur verlof. Zonder de diensten zou de terugval
+    # geen weekpatroon zien en bleef het verlof op 0.
+    assert november.gewerkt == Decimal("12.00")
+    assert november.plusmin == Decimal("-118.00")
+
+
+def test_afgesloten_saldo_telt_uitbetaalde_toeslag_niet_mee():
+    periode = _vast(date(2026, 9, 1))
+    september = {
+        "periode_id": 9003,
+        "naam": "september 2026",
+        "van": date(2026, 9, 1),
+        "tot": date(2026, 9, 30),
+        "jaar": 2026,
+        "gerealiseerd_minuten": 135 * 60,
+        "compensatie_minuten": 105,
+        "plusmin_minuten": 5 * 60,
+        "verlof_minuten": 0,
+    }
+    overzicht = _overzicht(
+        [periode], samenvattingen=[september], vandaag=date(2026, 10, 10)
+    )
+    dicht = _maand(overzicht, 9)
+    assert dicht.toeslag_uren == Decimal("0")
+    assert dicht.plusmin == Decimal("5.00")
+    assert dicht.cumulatief == Decimal("5.00")
+
+
 def test_saldo_telt_toeslag_niet_als_hij_wordt_uitbetaald():
     periode = _vast(date(2026, 10, 1))
     dienst = {

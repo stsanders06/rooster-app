@@ -23,7 +23,9 @@
   en gebruikt een afgesloten maand het plus/min dat MyManus zelf
   meestuurt. Andere contracten houden plus/min als uren plus verlof min
   het contract. Het saldo van MyManus kan nog verschillen, omdat hun
-  lopende saldo niet in januari op nul hoeft te beginnen.
+  lopende saldo niet in januari op nul hoeft te beginnen. Bij een ander
+  contract blijft onder het plus/min van MyManus staan dat we dat cijfer
+  niet bij ons saldo optellen.
 
 ## 1.9.0
 

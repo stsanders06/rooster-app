@@ -39,7 +39,7 @@
     <small>Over {% for uren, pct, _b in deel.toeslagen %}{% if not loop.first %} en {% endif %}{{ uren|uu_mm }} uur à {{ pct|nummer }}%{% endfor %}. Niet uitbetaald, omgezet in tijd.</small></p>
   {% endif %}
   {% if deel.plusmin_manus is not none %}
-  <p class="zacht">Plus/min volgens MyManus deze maand: {{ deel.plusmin_manus|uren_teken }} uur.{% if deel.toeslag_in_tijd and deel.toeslag_verdiend %} De toeslag in tijd komt daar nog bij.{% endif %}</p>
+  <p class="zacht">Plus/min volgens MyManus deze maand: {{ deel.plusmin_manus|uren_teken }} uur.{% if deel.vast_maandloon and deel.toeslag_in_tijd and deel.toeslag_verdiend %} De toeslag in tijd komt daar nog bij.{% elif not deel.vast_maandloon %} Dat tellen we niet bij ons saldo op.{% endif %}</p>
   {% endif %}
   {% if deel.vast_maandloon and o.saldoregel and not ns.saldo %}
   {% set ns.saldo = true %}

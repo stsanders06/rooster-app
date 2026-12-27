@@ -631,6 +631,44 @@ def test_een_oude_database_zet_de_toeslag_alleen_bij_vast_maandloon_om(tmp_path,
     assert [p["toeslag_in_tijd"] for p in opslag.perioden_dicts()] == [False, True]
 
 
+def test_afgesloten_plusmin_tekst_hangt_af_van_vast_maandloon(client):
+    rijen = standaard_periode_dicts()
+    rijen[0]["uurloon"] = "10"
+    rijen[0]["geldig_tot"] = "2026-10-31"
+    rijen[0]["uren_per_week"] = "30"
+    rijen[0]["vast_maandloon"] = False
+    rijen[0]["toeslag_in_tijd"] = True
+    rijen[1]["geldig_vanaf"] = "2026-11-01"
+    opslag.vervang_perioden(rijen)
+    opslag.bewaar_samenvatting({
+        "periode_id": 77,
+        "naam": "oktober 2026",
+        "van": date(2026, 10, 1),
+        "tot": date(2026, 10, 31),
+        "jaar": 2026,
+        "gerealiseerd_minuten": 150 * 60,
+        "compensatie_minuten": 210,
+        "plusmin_minuten": 5 * 60,
+        "verlof_minuten": 0,
+        "toeslagen": 0,
+    })
+    html = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
+    assert "Plus/min volgens MyManus deze maand:" in html
+    assert "Dat tellen we niet bij ons saldo op." in html
+    assert "De toeslag in tijd komt daar nog bij." not in html
+    assert "+20,00" in html
+
+    rijen[1]["uurloon"] = "10"
+    rijen[1]["geldig_vanaf"] = "2026-10-01"
+    rijen[1]["vast_maandloon"] = True
+    rijen[1]["toeslag_in_tijd"] = True
+    rijen[0]["geldig_tot"] = "2026-09-30"
+    opslag.vervang_perioden(rijen)
+    vast = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
+    assert "De toeslag in tijd komt daar nog bij." in vast
+    assert "Dat tellen we niet bij ons saldo op." not in vast
+
+
 def test_vast_maandloon_toont_geen_extra_uren_op_het_maandscherm(client):
     rijen = standaard_periode_dicts()
     rijen[1]["uurloon"] = "10"
