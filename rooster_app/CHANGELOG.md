@@ -12,15 +12,18 @@
   krijgt een terugval: de geboekte uren, of anders een vijfde van de
   weekuren op een weekdag die je gewoonlijk werkt. Zonder rooster om dat
   van af te leiden komen er geen uren bij.
-- Een dienst die MyManus als niet aanwezig of als verlof markeert, krijgt
-  geen toeslag. De uren blijven meetellen waar dat hoort. Dat geldt ook
-  voor een verlofdienst in het weekend. Tik na de update op Vernieuwen,
-  zodat het rooster die markering opnieuw ophaalt.
-- Staat de toeslag op omzetten in tijd, dan gaat hij naar het urensaldo.
-  Het maandscherm en Saldo rekenen hetzelfde.
-- Een afgesloten maand gebruikt het plus/min dat MyManus zelf meestuurt.
-  Het saldo van MyManus kan nog verschillen, omdat hun lopende saldo
-  niet in januari op nul hoeft te beginnen.
+- Een dienst die MyManus als niet aanwezig, als verlof of als ziek
+  markeert, krijgt geen toeslag. Dat geldt voor elk contract, ook zonder
+  vast maandloon. De uren blijven meetellen waar dat hoort. Dat geldt
+  ook voor een verlofdienst in het weekend. Tik na de update op
+  Vernieuwen, zodat het rooster die markering opnieuw ophaalt.
+- Verlof telt ook bij een contract zonder vast maandloon één keer. Twee
+  verlofrecords voor dezelfde dagen tellen die dagen niet dubbel.
+- Alleen bij vast maandloon gaat de toeslag in tijd naar het urensaldo,
+  en gebruikt een afgesloten maand het plus/min dat MyManus zelf
+  meestuurt. Andere contracten houden plus/min als uren plus verlof min
+  het contract. Het saldo van MyManus kan nog verschillen, omdat hun
+  lopende saldo niet in januari op nul hoeft te beginnen.
 
 ## 1.9.0
 

@@ -751,16 +751,16 @@ class Deel:
     @property
     def plusmin(self) -> Decimal:
         # Verlof telt als gewerkt. Een vrije dag hoort het contract niet
-        # als minuren te laten zien. Bij een afgesloten maand is
-        # plusmin_manus het cijfer van MyManus: dat is niet altijd
-        # gerealiseerde uren min het contract. De toeslag in tijd komt
-        # daar nog bij, net als bij het lopende saldo van MyManus.
-        if self.definitief and self.plusmin_manus is not None:
-            basis = self.plusmin_manus
-        else:
-            basis = self.uren + self.verlof_uren - self.contracturen
-        if self.toeslag_in_tijd:
-            basis += self.toeslag_verdiend
+        # als minuren te laten zien. Alleen bij vast maandloon is een
+        # afgesloten plus/min het cijfer van MyManus, en telt de toeslag
+        # in tijd mee. Andere contracten houden uren plus verlof min
+        # contract, zoals eerst.
+        basis = self.uren + self.verlof_uren - self.contracturen
+        if self.vast_maandloon:
+            if self.definitief and self.plusmin_manus is not None:
+                basis = self.plusmin_manus
+            if self.toeslag_in_tijd:
+                basis += self.toeslag_verdiend
         return rond_uren(basis)
 
     @property

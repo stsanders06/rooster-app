@@ -466,6 +466,9 @@ def test_verlofweek_met_vier_diensten_telt_geen_lege_vrijdag():
         dienst["aanwezig"] = False
         diensten.append(dienst)
     diensten.append(_dienst(date(2026, 11, 9), 450, "maandag-erna"))
+    # Een gewone vrijdag buiten het verlof. Zonder de dienstcheck zou de
+    # lege vrijdag in de verlofweek dan alsnog uren krijgen.
+    diensten.append(_dienst(date(2026, 11, 13), 450, "vrijdag-erna"))
     overzicht = _overzicht(
         [periode],
         diensten=diensten,
@@ -473,9 +476,10 @@ def test_verlofweek_met_vier_diensten_telt_geen_lege_vrijdag():
         vandaag=date(2026, 11, 10),
     )
     november = _maand(overzicht, 11)
-    # Vier diensten van 7,50 plus de maandag erna. Geen 6 uur voor vrijdag.
-    assert november.gewerkt == Decimal("37.50")
-    assert november.plusmin == Decimal("-92.50")
+    # Vier verlofdiensten, de maandag en de vrijdag erna. Geen 6 uur
+    # extra voor de lege vrijdag in de verlofweek.
+    assert november.gewerkt == Decimal("45.00")
+    assert november.plusmin == Decimal("-85.00")
 
 
 def test_toeslag_in_tijd_gaat_naar_het_saldo():
@@ -532,3 +536,47 @@ def test_afgesloten_maand_telt_compensatie_bij_plusmin_van_mymanus():
     # eind = begin + plus/min + compensatie: 0 + 60 + 90 = 150 minuten.
     assert dicht.manus_eind == Decimal("2.50")
     assert dicht.cumulatief == dicht.manus_eind
+
+
+def test_saldo_telt_toeslag_niet_als_hij_wordt_uitbetaald():
+    periode = _vast(date(2026, 10, 1))
+    dienst = {
+        "datum": date(2026, 10, 11),
+        "start_minuten": 9 * 60,
+        "eind_minuten": 17 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 8 * 60,
+        "pauzes": [],
+        "uniek": "zondag-uitbetaald",
+        "aanwezig": True,
+    }
+    overzicht = _overzicht([periode], diensten=[dienst])
+    oktober = _maand(overzicht, 10)
+    assert oktober.toeslag_uren == Decimal("0")
+    assert oktober.plusmin == Decimal("-122.00")
+
+
+def test_saldo_geeft_geen_toeslag_op_een_afwezige_zondag():
+    rij = standaard_periode_dicts()[1]
+    rij["geldig_vanaf"] = "2026-10-01"
+    rij["uurloon"] = "15"
+    rij["vast_maandloon"] = True
+    rij["toeslag_in_tijd"] = True
+    periode = periode_uit_dict(rij)
+    dienst = {
+        "datum": date(2026, 10, 11),
+        "start_minuten": 9 * 60,
+        "eind_minuten": 17 * 60,
+        "pauze_minuten": 0,
+        "totaal_minuten": 8 * 60,
+        "pauzes": [],
+        "uniek": "zondag-afwezig",
+        "aanwezig": False,
+        "uurcode": "V",
+        "uurcode_naam": "Verlof",
+    }
+    overzicht = _overzicht([periode], diensten=[dienst])
+    oktober = _maand(overzicht, 10)
+    assert oktober.gewerkt == Decimal("8.00")
+    assert oktober.toeslag_uren == Decimal("0")
+    assert oktober.plusmin == Decimal("-122.00")

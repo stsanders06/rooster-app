@@ -133,26 +133,31 @@ komen er geen uren bij: liever te weinig dan uren op een dag waarop
 iemand nooit werkt. Verlof dat maar een deel van de dag is, telt niet
 als hele vrije dag. Een open aanvraag telt nog niet mee.
 
-Diensten die MyManus als niet aanwezig of als verlof markeert, houden hun
-uren waar dat hoort, maar krijgen geen toeslag. Dat leest de app uit
+Diensten die MyManus als niet aanwezig, als verlof of als ziek markeert,
+houden hun uren waar dat hoort, maar krijgen geen toeslag. Dat geldt
+voor elk contract, ook zonder vast maandloon. Dat leest de app uit
 `isPresence` en de uurcode van het rooster. Tot die velden opnieuw zijn
 opgehaald, geldt een hele verlofdag uit het verlofboek als terugval, ook
-op zaterdag en zondag. Een feestdag met "Niet aanwezig" heeft vaak geen
-verlofregel: zonder het aanwezigheidsveld kan die toeslag dan nog even
-blijven staan.
+op zaterdag en zondag. Een uurcode zoals Ziek zonder aanwezigheidsveld
+krijgt ook geen toeslag. Een feestdag met "Niet aanwezig" heeft vaak
+geen verlofregel: zonder het aanwezigheidsveld kan die toeslag dan nog
+even blijven staan. Twee verlofrecords voor dezelfde dagen tellen die
+dagen één keer.
 
 Bij vast maandloon is het loon van de maand alleen de contracturen maal
 het uurloon. Plus- en minuren gaan naar het urensaldo, niet naar de
 strook. Pensioen, loonheffing, WGA en vakantiegeld volgen dat vaste loon.
 Alleen de maanden van zo'n periode tellen mee, en een maand die
-halverwege ingaat naar rato van de dagen. Een afgesloten maand gebruikt
-de gerealiseerde uren uit MyManus, en voor plus/min het veld
-`plusMinusGained` als dat er is. Dat cijfer is niet altijd gerealiseerde
-uren min het contract: MyManus kan andere uurcodes meenemen.
+halverwege ingaat naar rato van de dagen. Alleen bij vast maandloon
+gebruikt een afgesloten maand voor plus/min het veld
+`plusMinusGained` als dat er is. Andere contracten houden plus/min als
+uren plus verlof min het contract. Dat MyManus-cijfer is niet altijd
+gerealiseerde uren min het contract: MyManus kan andere uurcodes meenemen.
 `vacationUsed` is vaak 0, ook in een maand met verlof, omdat het verlof
-al in de gerealiseerde uren zit. Staat de toeslag op omzetten in tijd,
-dan telt `compensationGained` mee in plus/min en in het saldo, voor
-afgesloten én geplande maanden. Het lopende saldo van MyManus is
+al in de gerealiseerde uren zit. Staat de toeslag op omzetten in tijd
+bij vast maandloon, dan telt `compensationGained` mee in plus/min en in
+het saldo, voor afgesloten én geplande maanden. Bij een ander contract
+blijft plus/min zonder die toeslag. Het lopende saldo van MyManus is
 begin + plus/min + compensatie. Onze telling begint in januari op nul;
 het saldo van MyManus kan een ander begin hebben, bijvoorbeeld uit het
 jaar ervoor. Daarom kan "Volgens MyManus" nog van onze telling
@@ -245,8 +250,10 @@ mee in het bruto. MyManus zet hem bij omzetten als tijd over naar het
 plus/min-saldo (Compensatie: opgebouwd, overgezet, betalen 0:00). Op het
 maandscherm staat hij daarom bij de uren, in uu:mm zoals MyManus, met
 ernaast wat hij ongeveer waard is (toeslaguren × uurloon × percentage). Dat
-bedrag telt niet mee in het bruto, het pensioen of het netto. De uren zelf
-gaan wel naar het urensaldo, op het maandscherm en onder Saldo.
+bedrag telt niet mee in het bruto, het pensioen of het netto. Alleen bij
+vast maandloon gaan die uren naar het urensaldo, op het maandscherm en
+onder Saldo. Bij een ander contract blijft plus/min uren plus verlof min
+het contract.
 
 ## Bronnen
 

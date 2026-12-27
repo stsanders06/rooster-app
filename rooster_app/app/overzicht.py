@@ -62,7 +62,10 @@ def _tekst_van_dienst(dienst: dict) -> str:
 
 def dienst_is_verlof(dienst: dict) -> bool:
     tekst = _tekst_van_dienst(dienst)
-    return any(stuk in tekst for stuk in ("verlof", "vakant", "vacation", "leave"))
+    return any(
+        stuk in tekst
+        for stuk in ("verlof", "vakant", "vacation", "leave", "ziek", "sick")
+    )
 
 
 def dienst_is_afwezig(dienst: dict) -> bool:
@@ -185,20 +188,19 @@ def verlofuren_in_maand(
     eerste = date(jaar, maand, 1)
     laatste = date(jaar, maand, dagen_in_maand(jaar, maand))
     uren = Decimal(0)
-    gezien: set[tuple] = set()
+    # Een dag telt hoogstens één keer, ook als twee verlofrecords
+    # dezelfde dagen of een overlap hebben.
+    gezien: set[date] = set()
     for verlof in verloven:
         if verlof.get("gedeeltelijk") or verlof.get("aangevraagd"):
             continue
-        sleutel = (verlof["van"], verlof["tot"], verlof.get("uniek") or "")
-        if sleutel in gezien:
-            continue
-        gezien.add(sleutel)
         if _reeks_heeft_dienst(verlof, bezet):
             continue
         dagen = [
             dag for dag in _dagen_van_reeks(verlof)
             if eerste <= dag <= laatste
             and periode.dekt(dag)
+            and dag not in gezien
             and (alleen_dagen is None or dag in alleen_dagen)
         ]
         if not dagen:
@@ -208,6 +210,7 @@ def verlofuren_in_maand(
             alle = _dagen_van_reeks(verlof)
             if alle:
                 uren += geboekt * Decimal(len(dagen)) / Decimal(len(alle))
+            gezien.update(dagen)
             continue
         if not gewone:
             continue
@@ -215,6 +218,7 @@ def verlofuren_in_maand(
         for dag in dagen:
             if dag.weekday() in gewone:
                 uren += per_dag
+                gezien.add(dag)
     return rond_uren(uren)
 
 
