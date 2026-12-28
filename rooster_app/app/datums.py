@@ -117,6 +117,15 @@ def iso_week_dagen(jaar: int, week: int) -> tuple[date, date]:
     return maandag, maandag + timedelta(days=6)
 
 
+def maandag_van(dag: date) -> date:
+    """De maandag van de ISO-week, als sleutel voor die week.
+
+    Een datum in plaats van een weeknummer: week 2 bestaat elk jaar, en
+    1 januari hoort vaak bij een week van het jaar ervoor.
+    """
+    return dag - timedelta(days=dag.weekday())
+
+
 def weken_in_bereik(van: date, tot: date) -> list[tuple[int, int]]:
     """ISO-(jaar, week) die het bereik raken, oplopend en zonder dubbelen."""
     if tot < van:

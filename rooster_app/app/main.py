@@ -41,7 +41,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.11.0"
+VERSIE = "1.12.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -469,6 +469,7 @@ def verlof():
     peildatum = _datum_uit(request.args.get("op")) or dag
     verloven = opslag.alle_verlof()
     diensten = opslag.alle_diensten()
+    bekende_weken = opslag.bekende_roosterweken()
     perioden = perioden_uit_rijen(opslag.perioden_dicts())
     start = opslag.verlof_vanaf()
     uren_per_jaar = opslag.verlof_opbouw_uren()
@@ -478,6 +479,7 @@ def verlof():
         uren_per_jaar=uren_per_jaar,
         verloven=verloven,
         diensten=diensten,
+        bekende_weken=bekende_weken,
         perioden=perioden,
     )
     if peildatum == dag:
@@ -489,6 +491,7 @@ def verlof():
             uren_per_jaar=uren_per_jaar,
             verloven=verloven,
             diensten=diensten,
+            bekende_weken=bekende_weken,
             perioden=perioden,
         )
     return render_template("verlof.html", nu=nu_stand, op=op_stand)

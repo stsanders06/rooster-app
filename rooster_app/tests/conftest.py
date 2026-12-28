@@ -25,6 +25,7 @@ import opslag  # noqa: E402
 
 TABELLEN = [
     "diensten",
+    "roosterweken",
     "verlof",
     "periodesamenvatting",
     "verlofsaldo",
