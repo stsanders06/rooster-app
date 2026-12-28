@@ -302,10 +302,17 @@ weg in de agenda-app.
    waarop MyManus je als niet aanwezig markeert, bijvoorbeeld 1 januari,
    komt op dezelfde manier in de agenda. Werk je die feestdag wél, dan
    blijft het een gewone dienst. Verlof voor een deel van de dag begint
-   op de starttijd. De titel noemt de eindtijd, bijvoorbeeld `13:00 - verlof`.
+   op de starttijd. De titel noemt de eindtijd, bijvoorbeeld `18:00 - verlof`
+   bij verlof van 13:00 tot 18:00.
    Daarnaast staat de tijd die je die dag nog werkt. Valt dat verlof
    buiten de dienst, dan blijft de dienst staan en komt er geen extra
-   werkafspraak bij. In de notitie van het verlof staan je eigen tekst,
+   werkafspraak bij. Verlof met een tijd over meer dagen is één doorlopende
+   periode, van de begindatum met begintijd tot de einddatum met eindtijd.
+   De dagen ertussen zijn hele vrije dagen; de eerste en de laatste dag
+   hebben een verlofafspraak met een tijd. Loopt verlof door tot het eind
+   van de dag, dan is die eindtijd 23:59. Verlof van 02:00 tot 04:00 op de
+   begindatum van een nachtdienst telt voor het stuk na middernacht, tenzij
+   het op die datum zelf al een dienst raakt. In de notitie van het verlof staan je eigen tekst,
    de memo en de soort, en onderaan `[AUTO-ADDED]`. Een aanvraag die nog
    openstaat krijgt `(aangevraagd)` voor de titel en laat de dienst staan.
    Een afgewezen aanvraag komt niet in de agenda.

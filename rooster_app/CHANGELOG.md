@@ -10,10 +10,18 @@
   wél, dan blijft het een gewone dienst. Tik na de update op Vernieuwen,
   zodat het rooster de aanwezigheid opnieuw ophaalt.
 - Verlof voor een deel van de dag begint op de starttijd. De titel noemt
-  de eindtijd, bijvoorbeeld `13:00 - verlof`. Daarnaast staat de tijd die
-  je die dag nog werkt, bijvoorbeeld `13:00 - Bouwmarkt Voorbeeld` als je
-  tot 13:00 werkt. Valt het verlof buiten de dienst, dan blijft de dienst
-  zoals hij was en komt er geen extra werkafspraak bij.
+  de eindtijd, bijvoorbeeld `18:00 - verlof` bij verlof van 13:00 tot
+  18:00. Daarnaast staat de tijd die je die dag nog werkt, bijvoorbeeld
+  `13:00 - Bouwmarkt Voorbeeld` als je tot 13:00 werkt. Valt het verlof
+  buiten de dienst, dan blijft de dienst zoals hij was en komt er geen
+  extra werkafspraak bij.
+- Verlof met een tijd over meer dagen is één doorlopende periode. Van
+  zaterdag 18:00 tot maandag 12:00 is zondag een hele vrije dag, en begint
+  je werk maandag om 12:00. De eerste en de laatste dag krijgen een eigen
+  verlofafspraak met een tijd.
+- Verlof tijdens een nachtdienst knipt ook het stuk na middernacht.
+  Verlof dat over middernacht loopt, eindigt nu de volgende dag. Eerst
+  lag het einde vóór het begin.
 - Bestaande afspraken van een eerdere sync worden bijgewerkt of weggehaald.
   Er komt geen tweede reeks naast.
 

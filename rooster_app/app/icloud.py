@@ -861,13 +861,19 @@ def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: d
     een hele verlofdag of een vrije feestdag zonder de oude dienst, en
     deeltijdverlof naast het stuk dat nog gewerkt wordt. Het kenmerk zit
     in de UID die we schrijven; het haalt geen dienst uit deze lijst.
+
+    Een nachtdienst en het verlof daarin kunnen op verschillende datums
+    staan. Daarom lezen we een dag extra aan beide kanten. Wat daarna
+    buiten het venster valt, schrijven we niet: de volgende sync ziet die
+    afspraak niet terug en zou hem elke keer opnieuw zetten.
     """
     uit = {}
-    diensten = opslag.diensten_tussen(van, tot)
+    ruim_van, ruim_tot = van - timedelta(days=1), tot + timedelta(days=1)
+    diensten = opslag.diensten_tussen(ruim_van, ruim_tot)
     verloven = [
         verlof
         for verlof in opslag.alle_verlof()
-        if not (verlof["tot"] < van or verlof["van"] > tot)
+        if verlof["tot"] >= ruim_van and verlof["van"] <= ruim_tot
     ]
     werkgever = opslag.meta_get("winkel") or ""
     alarm = opslag.alarm_uren()
@@ -876,6 +882,8 @@ def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: d
             uid, ics = ics_voor_icloud(item, None, kenmerk, alarm_uren=alarm)
         else:
             uid, ics = ics_voor_icloud(None, item, kenmerk, alarm_uren=alarm)
+        if not overlapt_venster(ics, van, tot):
+            continue
         uit[uid] = {"href": href_voor(agenda_url, uid), "ics": ics, "kern": kern_van_ics(ics)}
     return uit
 
