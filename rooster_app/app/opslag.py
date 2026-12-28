@@ -14,6 +14,8 @@ from datetime import date, datetime
 
 from decimal import Decimal, InvalidOperation
 
+from datums import maandag_van
+
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
 DB_PATH = os.path.join(DATA_DIR, "rooster.db")
 GEHEIM_PATH = os.path.join(DATA_DIR, "geheim.json")
@@ -56,6 +58,9 @@ def init_db() -> None:
                 uniek TEXT NOT NULL UNIQUE
             );
             CREATE INDEX IF NOT EXISTS diensten_datum ON diensten (datum);
+            CREATE TABLE IF NOT EXISTS roosterweken (
+                maandag TEXT PRIMARY KEY
+            );
             CREATE TABLE IF NOT EXISTS verlof (
                 id INTEGER PRIMARY KEY,
                 van TEXT NOT NULL,
@@ -227,6 +232,20 @@ def init_db() -> None:
             conn.execute("ALTER TABLE diensten ADD COLUMN uurcode_naam TEXT")
         if "aanwezig" not in dienst_kolommen:
             conn.execute("ALTER TABLE diensten ADD COLUMN aanwezig INTEGER")
+        # Vóór 1.11.0 stond nergens of een week uit het weekrooster kwam. Aan
+        # de diensten is dat niet te zien, dus elke week die er al staat geldt
+        # als bekend. Eenmalig: daarna zou een herstart een week met alleen
+        # een komende dienst alsnog bekend maken.
+        vlag = conn.execute(
+            "SELECT waarde FROM meta WHERE sleutel = ?", ("roosterweken_gevuld",)
+        ).fetchone()
+        if vlag is None:
+            datums = conn.execute("SELECT DISTINCT datum FROM diensten").fetchall()
+            for rij in datums:
+                _zet_roosterweek(conn, date.fromisoformat(rij["datum"]))
+            conn.execute(
+                "INSERT INTO meta (sleutel, waarde) VALUES ('roosterweken_gevuld', 'ja')"
+            )
         # Begin- en eindsaldo uit MyManus, los van onze telling. Een
         # installatie van vóór 1.5.0 heeft de kolommen nog niet.
         periode_kolommen = {rij[1] for rij in conn.execute("PRAGMA table_info(periodesamenvatting)")}
@@ -279,11 +298,30 @@ def vervang_week(van: date, tot: date, diensten: list[dict]) -> None:
     Wissen op datum, niet op sleutel. De sleutel van vóór 1.3.0 zit de
     tijden in de UID; daarna het id uit MyManus. Op sleutel bijwerken liet
     de oude rij staan, en die telde nog een keer mee.
+
+    Alleen hier wordt een week een bekende roosterweek. Een leeg antwoord
+    is dat niet: MyManus geeft dat ook voor een week die nog niet
+    gepubliceerd is.
     """
     with verbinding() as conn:
         conn.execute("DELETE FROM diensten WHERE datum >= ? AND datum <= ?", (van.isoformat(), tot.isoformat()))
         _schrijf_diensten(conn, diensten)
         _wis_dubbele_klok(conn, van.isoformat(), tot.isoformat())
+        if diensten:
+            _zet_roosterweek(conn, van)
+        else:
+            conn.execute("DELETE FROM roosterweken WHERE maandag = ?", (maandag_van(van).isoformat(),))
+
+
+def _zet_roosterweek(conn: sqlite3.Connection, dag: date) -> None:
+    conn.execute("INSERT OR IGNORE INTO roosterweken (maandag) VALUES (?)", (maandag_van(dag).isoformat(),))
+
+
+def bekende_roosterweken() -> set[date]:
+    """De maandagen van de weken waarvan het weekrooster binnen is."""
+    with verbinding() as conn:
+        rijen = conn.execute("SELECT maandag FROM roosterweken").fetchall()
+    return {date.fromisoformat(rij["maandag"]) for rij in rijen}
 
 
 def bewaar_diensten(diensten: list[dict]) -> None:
@@ -293,6 +331,9 @@ def bewaar_diensten(diensten: list[dict]) -> None:
     van de geschiedenis met rust moet laten. Dezelfde kloktijd op dezelfde
     dag vervangt wel de rij die er al stond, ook als upcoming een ander id
     gebruikt dan het weekrooster. Anders telt die dienst twee keer.
+
+    De week wordt hiermee niet bekend: over de andere dagen van die week
+    zegt deze lijst niets.
     """
     if not diensten:
         return
