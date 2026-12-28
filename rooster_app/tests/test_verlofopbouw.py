@@ -6,7 +6,7 @@ opgenomen min aangevraagd tot de gekozen datum.
 """
 import json
 import pathlib
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import opslag
@@ -47,13 +47,31 @@ def _dienst(dag, start, eind, totaal, uniek=None):
     }
 
 
-def _stand(peildatum, verloven=None, diensten=None, perioden=None, start=START, uren=JAARUREN):
+def _maandagen(*dagen):
+    # Via het weeknummer, niet via maandag_van: anders schuift een fout in de
+    # weekgrens hier net zo hard mee en ziet geen test hem.
+    return {date.fromisocalendar(*dag.isocalendar()[:2], 1) for dag in dagen}
+
+
+def _werkweek(maandag, weekdagen=(0, 1, 2, 3)):
+    """Diensten van 7,5 uur, standaard maandag tot en met donderdag."""
+    return [
+        _dienst(maandag + timedelta(days=weekdag), 9 * 60, 16 * 60 + 30, 450)
+        for weekdag in weekdagen
+    ]
+
+
+def _stand(peildatum, verloven=None, diensten=None, perioden=None, start=START, uren=JAARUREN, bekend=None):
+    """Zonder bekend geldt elke week met een dienst als opgehaald weekrooster."""
+    if bekend is None:
+        bekend = _maandagen(*(dienst["datum"] for dienst in diensten or []))
     return verlofstand(
         peildatum,
         start=start,
         uren_per_jaar=uren,
         verloven=verloven or [],
         diensten=diensten or [],
+        bekende_weken=bekend,
         perioden=perioden if perioden is not None else _perioden(),
     )
 
@@ -127,7 +145,7 @@ def test_uren_uit_mymanus_gaan_voor_de_schatting_en_splitsen_over_de_reeks():
     assert stand.opgenomen == Decimal("12.00")
     assert stand.regels[0].uren == Decimal("18.00")
     assert stand.regels[0].meegeteld == Decimal("12.00")
-    assert stand.regels[0].geschat is False
+    assert stand.regels[0].herkomst == "uit MyManus"
 
 
 def test_mymanus_uren_over_de_startdatum_alleen_het_deel_erna():
@@ -153,7 +171,7 @@ def test_zonder_uren_geldt_de_dienst_en_zonder_rooster_een_schatting():
 
     zonder = _stand(dag, [_vrij(dag)])
     assert zonder.opgenomen == Decimal("6.00")
-    assert zonder.regels[0].geschat is True
+    assert zonder.regels[0].herkomst == "geschat"
 
 
 def test_bekende_week_telt_lege_dagen_niet_als_verlof():
@@ -181,14 +199,62 @@ def test_bekende_week_telt_lege_dagen_niet_als_verlof():
 
 
 def test_deeldag_zonder_dienst_in_bekende_week_is_nul():
-    diensten = [_dienst(date(2026, 11, 2), 9 * 60, 16 * 60 + 30, 450)]
-    stand = _stand(
-        date(2026, 11, 6),
-        [_vrij(date(2026, 11, 6), gedeeltelijk=True, van_minuten=18 * 60, tot_minuten=23 * 60 + 59)],
-        diensten,
-    )
+    """Op een gewone werkdag, zodat een schatting niet toevallig ook nul is."""
+    donderdag = date(2026, 11, 12)
+    diensten = _werkweek(date(2026, 11, 2)) + _werkweek(date(2026, 11, 9), (0, 1, 2))
+    avond = _vrij(donderdag, gedeeltelijk=True, van_minuten=18 * 60, tot_minuten=23 * 60 + 59)
+    stand = _stand(donderdag, [avond], diensten)
     assert stand.opgenomen == Decimal("0.00")
     assert stand.regels == ()
+
+    # Dezelfde avond zonder weekrooster kost wel uren: de nul hierboven komt
+    # van de bekende week, niet van de weekdag.
+    zonder_week = _stand(donderdag, [avond], diensten, bekend=_maandagen(date(2026, 11, 2)))
+    assert zonder_week.opgenomen == Decimal("5.98")
+
+
+def test_week_met_alleen_een_komende_dienst_is_niet_bekend():
+    maandag = date(2026, 11, 9)
+    diensten = _werkweek(date(2026, 11, 2)) + _werkweek(maandag, (0,))
+    week = _vrij(maandag, maandag + timedelta(days=6))
+    alleen_komend = _stand(date(2026, 11, 15), [week], diensten, bekend=_maandagen(date(2026, 11, 2)))
+    # De maandag van het rooster, en dinsdag tot en met donderdag geschat.
+    assert alleen_komend.opgenomen == Decimal("30.00")
+    assert alleen_komend.regels[0].herkomst == "deels geschat"
+
+    weekrooster = _stand(date(2026, 11, 15), [week], diensten)
+    assert weekrooster.opgenomen == Decimal("7.50")
+    assert weekrooster.regels[0].herkomst == "uit het rooster"
+
+
+def test_roosterweek_loopt_van_maandag_tot_en_met_zondag():
+    # Zondag hoort bij het patroon, dus een schatting zou daar uren geven.
+    patroon = _werkweek(date(2026, 10, 12), (0, 6))
+    diensten = patroon + _werkweek(date(2026, 11, 2), (0,))
+    zondag_erin = _stand(date(2026, 11, 8), [_vrij(date(2026, 11, 8))], diensten)
+    assert zondag_erin.opgenomen == Decimal("0.00")
+    zondag_ervoor = _stand(date(2026, 11, 1), [_vrij(date(2026, 11, 1))], diensten)
+    assert zondag_ervoor.opgenomen == Decimal("15.00")
+
+
+def test_zelfde_weeknummer_in_een_ander_jaar_is_een_andere_week():
+    # 11 januari 2027 en 10 januari 2028 zijn allebei de maandag van week 2.
+    diensten = _werkweek(date(2027, 1, 11))
+    assert date(2027, 1, 11).isocalendar().week == date(2028, 1, 10).isocalendar().week
+    # Alleen een week die we niet kennen geeft op een lege dinsdag uren.
+    ander_jaar = _stand(date(2028, 1, 11), [_vrij(date(2028, 1, 11))], diensten)
+    assert ander_jaar.opgenomen == Decimal("7.50")
+    assert ander_jaar.regels[0].herkomst == "geschat"
+
+
+def test_week_over_de_jaargrens_is_een_week():
+    """Week 53 van 2026 loopt van 28 december tot en met 3 januari 2027."""
+    diensten = _werkweek(date(2026, 12, 14), (0, 4)) + _werkweek(date(2026, 12, 28), (0,))
+    nieuwjaar = _stand(date(2027, 1, 1), [_vrij(date(2027, 1, 1))], diensten)
+    assert nieuwjaar.opgenomen == Decimal("0.00")
+    # Een week later, week 1 van 2027, kennen we nog niet.
+    week_erna = _stand(date(2027, 1, 8), [_vrij(date(2027, 1, 8))], diensten)
+    assert week_erna.opgenomen == Decimal("15.00")
 
 
 def test_ongepubliceerde_week_schat_ongeveer_de_contracturen():
@@ -209,13 +275,169 @@ def test_ongepubliceerde_week_schat_ongeveer_de_contracturen():
         diensten,
     )
     assert week.opgenomen == Decimal("30.00")
-    assert week.regels[0].geschat is True
+    assert week.regels[0].herkomst == "geschat"
 
     vrijdag = _stand(date(2026, 12, 18), [_vrij(date(2026, 12, 18))], diensten)
     assert vrijdag.opgenomen == Decimal("0.00")
 
     maandag = _stand(date(2026, 12, 14), [_vrij(date(2026, 12, 14))], diensten)
     assert maandag.opgenomen == Decimal("7.50")
+
+
+def test_schatting_deelt_de_contracturen_over_de_gewone_weekdagen():
+    # Dinsdag, donderdag en zaterdag: 30 uur in drieën, ook op zaterdag.
+    diensten = _werkweek(date(2026, 11, 2), (1, 3, 5))
+    maandag = date(2026, 12, 14)
+    uren = [
+        _stand(date(2026, 12, 20), [_vrij(maandag + timedelta(days=dag))], diensten).opgenomen
+        for dag in range(7)
+    ]
+    assert uren == [Decimal(getal) for getal in ("0", "10", "0", "10", "0", "10", "0")]
+
+    # Een weekdag telt één keer, hoe vaak hij ook op het rooster staat.
+    vaker = diensten + _werkweek(date(2026, 11, 9), (1, 3)) + _werkweek(date(2026, 11, 16), (1,))
+    week = _stand(date(2026, 12, 20), [_vrij(maandag, date(2026, 12, 20))], vaker)
+    assert week.opgenomen == Decimal("30.00")
+
+
+def test_patroon_slaat_alleen_diensten_op_hele_goedgekeurde_verlofdagen_over():
+    # Vrijdag 6 november is een eenmalige dienst, naast maandag en dinsdag.
+    vrijdag = date(2026, 11, 6)
+    diensten = _werkweek(date(2026, 11, 2), (0, 1, 4))
+    maandag = date(2026, 12, 14)
+
+    def _geschat_op_maandag(extra):
+        stand = _stand(date(2026, 12, 20), [extra, _vrij(maandag)], diensten)
+        return next(regel.uren for regel in stand.regels if regel.van == maandag)
+
+    # Een hele verlofdag valt uit het patroon: 30 uur over twee dagen.
+    assert _geschat_op_maandag(_vrij(vrijdag)) == Decimal("15.00")
+    # Een aanvraag of een deel van de dag niet: 30 uur over drie dagen.
+    assert _geschat_op_maandag(_vrij(vrijdag, aangevraagd=True)) == Decimal("10.00")
+    assert _geschat_op_maandag(
+        _vrij(vrijdag, gedeeltelijk=True, van_minuten=15 * 60, tot_minuten=16 * 60)
+    ) == Decimal("10.00")
+
+
+def test_zonder_patroon_blijft_een_vijfde_op_maandag_tot_en_met_vrijdag():
+    # Alle bekende diensten vallen in het verlof zelf, dus er is geen patroon.
+    diensten = _werkweek(date(2026, 11, 2), (0, 1))
+    verlofweek = _vrij(date(2026, 11, 2), date(2026, 11, 8))
+    later = _vrij(date(2026, 12, 14), date(2026, 12, 20))
+    stand = _stand(date(2026, 12, 20), [verlofweek, later], diensten)
+    assert [regel.uren for regel in stand.regels] == [Decimal("15.00"), Decimal("30.00")]
+    vrijdag = _stand(date(2026, 12, 18), [verlofweek, _vrij(date(2026, 12, 18))], diensten)
+    assert vrijdag.regels[1].uren == Decimal("6.00")
+
+
+def test_schatting_van_een_deeldag_is_niet_meer_dan_de_dag():
+    diensten = _werkweek(date(2026, 11, 2))
+    maandag = date(2026, 12, 14)
+    kort = _vrij(maandag, gedeeltelijk=True, van_minuten=9 * 60, tot_minuten=12 * 60)
+    lang = _vrij(maandag, gedeeltelijk=True, van_minuten=8 * 60, tot_minuten=20 * 60)
+    assert _stand(maandag, [kort], diensten).opgenomen == Decimal("3.00")
+    assert _stand(maandag, [lang], diensten).opgenomen == Decimal("7.50")
+
+
+def _deel(dag, van_uur, tot_uur, **extra):
+    return _vrij(dag, gedeeltelijk=True, van_minuten=van_uur * 60, tot_minuten=tot_uur * 60, **extra)
+
+
+def test_dubbel_of_overlappend_verlof_telt_een_keer():
+    diensten = _werkweek(date(2026, 11, 2))
+    dubbel = _vrij(date(2026, 11, 2), date(2026, 11, 4))
+    zelfde = _stand(date(2026, 11, 8), [dubbel, dict(dubbel)], diensten)
+    assert zelfde.opgenomen == Decimal("22.50")
+    assert len(zelfde.regels) == 1
+
+    # Maandag t/m woensdag en woensdag t/m donderdag delen de woensdag.
+    reeksen = _stand(
+        date(2026, 11, 8), [dubbel, _vrij(date(2026, 11, 4), date(2026, 11, 5))], diensten,
+    )
+    assert [regel.uren for regel in reeksen.regels] == [Decimal("22.50"), Decimal("7.50")]
+    assert reeksen.opgenomen == Decimal("30.00")
+
+    # Ook zonder rooster, waar de dag geschat is.
+    geschat = _stand(date(2026, 11, 8), [dubbel, dict(dubbel)])
+    assert geschat.opgenomen == Decimal("18.00")
+
+
+def test_deeldag_binnen_een_hele_dag_telt_niet_nog_een_keer():
+    maandag = date(2026, 11, 2)
+    diensten = _werkweek(maandag)
+    # De volgorde in de lijst mag niet uitmaken.
+    for verloven in ([_vrij(maandag), _deel(maandag, 12, 15)], [_deel(maandag, 12, 15), _vrij(maandag)]):
+        assert _stand(maandag, verloven, diensten).opgenomen == Decimal("7.50")
+
+
+def test_overlappende_deeldagen_tellen_de_gedeelde_tijd_een_keer():
+    maandag = date(2026, 11, 2)
+    # 9 tot 13 en 11 tot 15 is samen 9 tot 15: zes uur van de dienst.
+    stand = _stand(maandag, [_deel(maandag, 9, 13), _deel(maandag, 11, 15)], _werkweek(maandag))
+    assert stand.opgenomen == Decimal("6.00")
+
+
+def test_losse_stukken_verlof_op_een_dag_blijven_allebei_staan():
+    maandag = date(2026, 11, 2)
+    los = [_deel(maandag, 9, 11), _deel(maandag, 14, 16)]
+    rooster = _stand(maandag, los, _werkweek(maandag))
+    assert [regel.uren for regel in rooster.regels] == [Decimal("2.00"), Decimal("2.00")]
+    geschat = _stand(maandag, los)
+    assert [regel.uren for regel in geschat.regels] == [Decimal("2.00"), Decimal("2.00")]
+    # Twee stukken die elkaar net raken overlappen niet.
+    aansluitend = _stand(maandag, [_deel(maandag, 9, 11), _deel(maandag, 11, 13)], _werkweek(maandag))
+    assert aansluitend.opgenomen == Decimal("4.00")
+    # Uren uit MyManus blijven per stuk zoals ze zijn, ook boven een contractdag.
+    mymanus = _stand(maandag, [_deel(maandag, 8, 13, minuten=300), _deel(maandag, 14, 18, minuten=240)])
+    assert mymanus.opgenomen == Decimal("9.00")
+
+
+def test_mymanus_uren_winnen_bij_dubbel_verlof():
+    maandag = date(2026, 11, 2)
+    diensten = _werkweek(maandag)
+    stand = _stand(maandag, [_vrij(maandag), _vrij(maandag, minuten=300)], diensten)
+    assert stand.opgenomen == Decimal("5.00")
+    assert [regel.herkomst for regel in stand.regels] == ["uit MyManus"]
+
+    twee_keer = _stand(maandag, [_vrij(maandag, minuten=300), _vrij(maandag, minuten=300)], diensten)
+    assert twee_keer.opgenomen == Decimal("5.00")
+
+    # Twee reeksen van drie dagen à 6 uur die de woensdag delen.
+    reeksen = _stand(date(2026, 11, 6), [
+        _vrij(maandag, date(2026, 11, 4), minuten=18 * 60),
+        _vrij(date(2026, 11, 4), date(2026, 11, 6), minuten=18 * 60),
+    ])
+    assert reeksen.opgenomen == Decimal("30.00")
+
+
+def test_aanvraag_over_goedgekeurd_verlof_vraagt_geen_uren_extra():
+    maandag = date(2026, 11, 2)
+    diensten = _werkweek(maandag)
+    # Uren op de aanvraag maken hem niet belangrijker dan wat al vaststaat.
+    for aanvraag in (_vrij(maandag, date(2026, 11, 3), aangevraagd=True),
+                     _vrij(maandag, date(2026, 11, 3), aangevraagd=True, minuten=900)):
+        stand = _stand(date(2026, 11, 8), [aanvraag, _vrij(maandag)], diensten)
+        assert stand.opgenomen == Decimal("7.50")
+        assert stand.openstaand == Decimal("7.50")
+
+
+def test_herkomst_noemt_alleen_een_schatting_geschat():
+    diensten = _werkweek(date(2026, 11, 2))
+    rooster = _vrij(date(2026, 11, 2), date(2026, 11, 8))
+    over_twee_weken = _vrij(date(2026, 11, 5), date(2026, 11, 10))
+    onbekend = _vrij(date(2026, 12, 14))
+    assert _stand(date(2026, 11, 8), [rooster], diensten).regels[0].herkomst == "uit het rooster"
+    assert _stand(date(2026, 11, 8), [over_twee_weken], diensten).regels[0].herkomst == "deels geschat"
+    assert _stand(date(2026, 11, 8), [onbekend], diensten).regels[0].herkomst == "geschat"
+
+
+def test_dagen_voor_de_startdatum_bepalen_de_herkomst_niet():
+    # De eerste week is geschat en valt vóór de start; alleen de tweede telt.
+    diensten = _werkweek(date(2026, 11, 9))
+    over_de_start = _vrij(date(2026, 11, 2), date(2026, 11, 15))
+    stand = _stand(date(2026, 11, 15), [over_de_start], diensten, start=date(2026, 11, 9))
+    assert stand.opgenomen == Decimal("30.00")
+    assert stand.regels[0].herkomst == "uit het rooster"
 
 
 def test_lege_week_na_een_bekende_week_blijft_een_schatting():
@@ -259,7 +481,7 @@ def test_mymanus_uren_gaan_voor_ook_als_het_rooster_bekend_is():
         [_dienst(date(2026, 11, 2), 9 * 60, 16 * 60 + 30, 450)],
     )
     assert stand.opgenomen == Decimal("2.00")
-    assert stand.regels[0].geschat is False
+    assert stand.regels[0].herkomst == "uit MyManus"
 
 
 def test_weekend_zonder_dienst_telt_niet():
@@ -359,68 +581,29 @@ def test_verlofpagina_toont_negatief_saldo_en_saldo_op_datum(client, monkeypatch
     assert "Het verlofsaldo" in maand
 
 
+def _verlofrij(van, tot, uniek):
+    return {"van": van, "tot": tot, "code": "V", "omschrijving": "", "uniek": f"{uniek}@rooster-app", "aangevraagd": False}
+
+
 def test_verlofpagina_telt_vrije_dagen_in_een_bekende_week_niet_mee(client, monkeypatch):
     monkeypatch.setattr("main.vandaag", lambda: date(2026, 11, 8))
-    opslag.bewaar_diensten([
-        {
-            "datum": date(2026, 11, 2),
-            "start_minuten": 9 * 60,
-            "eind_minuten": 16 * 60 + 30,
-            "pauze_minuten": 0,
-            "totaal_minuten": 450,
-            "uniek": "dienst-id-ma@rooster-app",
-        },
-        {
-            "datum": date(2026, 11, 3),
-            "start_minuten": 9 * 60,
-            "eind_minuten": 16 * 60 + 30,
-            "pauze_minuten": 0,
-            "totaal_minuten": 450,
-            "uniek": "dienst-id-di@rooster-app",
-        },
-        {
-            "datum": date(2026, 11, 4),
-            "start_minuten": 9 * 60,
-            "eind_minuten": 16 * 60 + 30,
-            "pauze_minuten": 0,
-            "totaal_minuten": 450,
-            "uniek": "dienst-id-wo@rooster-app",
-        },
-        {
-            "datum": date(2026, 11, 5),
-            "start_minuten": 9 * 60,
-            "eind_minuten": 16 * 60 + 30,
-            "pauze_minuten": 0,
-            "totaal_minuten": 450,
-            "uniek": "dienst-id-do@rooster-app",
-        },
-    ])
-    opslag.vervang_verlof_van_jaren([2026], [
-        {
-            "van": date(2026, 11, 2),
-            "tot": date(2026, 11, 8),
-            "code": "V",
-            "omschrijving": "",
-            "uniek": "verlof-id-week@rooster-app",
-            "aangevraagd": False,
-        },
-        {
-            "van": date(2026, 11, 6),
-            "tot": date(2026, 11, 6),
-            "code": "V",
-            "omschrijving": "",
-            "uniek": "verlof-id-vrijdag@rooster-app",
-            "aangevraagd": False,
-            "gedeeltelijk": True,
-            "van_minuten": 18 * 60,
-        },
-    ])
+    maandag = date(2026, 11, 2)
+    opslag.vervang_week(maandag, date(2026, 11, 8), _werkweek(maandag))
+    opslag.vervang_verlof_van_jaren([2026], [_verlofrij(maandag, date(2026, 11, 8), "verlof-id-week")])
     html = _pagina(client)
-    assert "30,00" in html
-    assert "een vijfde van de contracturen" not in html
-    assert "een dag zonder dienst vrij" in html
-    # 2 tot en met 8 november is 30 uur, niet 30 plus de vrije dagen.
-    assert "42,00" not in html
+    assert "30,00 uur" in html
+    assert "opgenomen · uit het rooster" in html
+    assert "· geschat" not in html
+
+
+def test_verlofpagina_schat_een_week_met_alleen_een_komende_dienst(client, monkeypatch):
+    monkeypatch.setattr("main.vandaag", lambda: date(2026, 11, 15))
+    opslag.vervang_week(date(2026, 11, 2), date(2026, 11, 8), _werkweek(date(2026, 11, 2)))
+    opslag.bewaar_diensten(_werkweek(date(2026, 11, 9), (0,)))
+    opslag.vervang_verlof_van_jaren([2026], [_verlofrij(date(2026, 11, 9), date(2026, 11, 15), "verlof-id-week")])
+    html = _pagina(client)
+    assert "30,00 uur" in html
+    assert "· deels geschat" in html
 
 
 def test_verlofpagina_gebruikt_de_add_on_opties(client, monkeypatch):

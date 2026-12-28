@@ -94,25 +94,38 @@ min.
 
 Staan er uren op het verlof uit MyManus (`totalTime` of `hours`, in
 minuten, net als bij een dienst), dan gebruiken we die. Een totaal voor
-een reeks verdelen we over de dagen naar rato van de schatting hieronder.
+een reeks verdelen we over de dagen naar rato van de telling hieronder.
 Ontbreken de uren, dan telt een hele dag de ingeroosterde uren.
 
-MyManus publiceert het rooster per week. Staat er in die week minstens
-één dienst, dan is het rooster bekend. Een dag zonder dienst is dan vrij
-en telt als nul, ook als het verlof maar een deel van de dag is. Zo
-krijgt een parttimer geen uren op dagen waarop niet gewerkt wordt.
+MyManus publiceert het rooster per week. Is het weekrooster opgehaald en
+staat er minstens één dienst in, dan is die week bekend. Een dag zonder
+dienst is dan vrij en telt als nul, ook als het verlof maar een deel van
+de dag is. Zo krijgt een parttimer geen uren op dagen waarop niet gewerkt
+wordt. Een dienst die alleen uit de lijst met komende diensten komt, telt
+zelf wel mee, maar maakt de rest van die week niet bekend. Weken die vóór
+1.11.0 al in de gegevensmap stonden, gelden als bekend.
 
-Een week zonder enige dienst kan nog niet gepubliceerd zijn. Die twee
-zien er hetzelfde uit als een week waarin de verlofdiensten van het
-rooster gingen, dus schatten we. Op een weekdag die buiten het verlof
-wél op het rooster staat, is dat het aandeel van de contracturen: bij
-vier gewone dagen een kwart, zodat een hele week ongeveer de weekuren
-is. Is er geen patroon, dan maandag tot en met vrijdag een vijfde; het
-weekend niet. Een deel van de dag is in een bekende week het stuk van
-de dienst dat binnen de kloktijden valt, pauze naar rato. Zonder dienst
-in zo'n week is het nul. In een onbekende week is het de klokduur, niet
+Een week zonder enige dienst kan nog niet gepubliceerd zijn. Dat ziet er
+hetzelfde uit als een week waarin de verlofdiensten van het rooster
+gingen, dus schatten we. Op een weekdag die buiten het verlof wél op het
+rooster staat, is dat het aandeel van de contracturen: bij vier gewone
+dagen een kwart, zodat een hele week ongeveer de weekuren is. Is er geen
+patroon, dan maandag tot en met vrijdag een vijfde; het weekend niet.
+
+Een deel van de dag is het stuk van de dienst dat binnen de kloktijden
+valt, pauze naar rato. In een onbekende week is het de klokduur, niet
 meer dan de schatting van die dag. Kloktijden op een reeks gelden elke
 dag opnieuw.
+
+Overlappen twee verlofregels, dan telt die tijd één keer. Goedgekeurd
+verlof gaat voor een aanvraag, en daarna gaan uren uit MyManus voor onze
+eigen telling. Een regel die daardoor op nul uitkomt, staat niet in de
+lijst. Twee losse stukken op één dag tellen allebei; zijn ze geschat, dan
+samen niet meer dan de schatting van die dag.
+
+Bij elke regel staat waar de uren vandaan komen: **uit MyManus**, **uit
+het rooster**, **geschat**, of **deels geschat** als een reeks deels in een
+week valt die nog niet bekend is.
 
 De twee verlofgetallen op het maandscherm blijven het saldo dat MyManus
 zelf meestuurt. Dat is een ander getal en telt niet mee in dit saldo.

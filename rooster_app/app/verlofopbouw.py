@@ -13,20 +13,23 @@ zitten niet in deze lijst; de sync laat ze al weg.
 
 Staan er uren op het verlof, dan zijn dat minuten uit MyManus, hetzelfde
 als totalTime op een dienst. Eén totaal voor een reeks verdelen we over
-de dagen naar rato van de schatting hieronder, zodat dagen vóór de
-startdatum en ná de peildatum niet meetellen. Ontbreken de uren, dan
-geldt de ingeroosterde dienst. MyManus publiceert per ISO-week. Staat er
-in die week minstens één dienst, dan is het rooster bekend: een lege dag
-is dan een vrije dag, geen extra uren, ook niet bij deeltijdverlof.
-Zonder dienst in die week is het rooster nog niet te zien. Dan schatten
-we: op een weekdag die buiten het verlof wél gewerkt wordt het aandeel
-van de contracturen, zodat een hele week ongeveer de weekuren is. Is er
-geen patroon, dan maandag tot en met vrijdag een vijfde. Een deel van de
-dag is het overlappende stuk van de dienst, pauze naar rato. Zonder
-dienst in een bekende week is het nul. In een onbekende week is het de
-klokduur, niet meer dan de schatting van die dag. Kloktijden op een reeks
-gelden elke dag opnieuw: anders werd "09:00-17:00" één blok van de eerste
-ochtend tot de laatste middag.
+de dagen naar rato van de telling hieronder, zodat dagen vóór de
+startdatum en ná de peildatum niet meetellen.
+
+Ontbreken de uren, dan geldt de ingeroosterde dienst. Is het weekrooster
+van die ISO-week binnen, dan is een lege dag een vrije dag en telt hij als
+nul, ook bij deeltijdverlof. Is het weekrooster er niet, dan schatten we:
+op een weekdag die buiten het verlof wél gewerkt wordt een gelijk deel van
+de contracturen, zodat een hele week ongeveer de weekuren is. Is er geen
+patroon, dan maandag tot en met vrijdag een vijfde.
+
+Een deel van de dag is het overlappende stuk van de dienst, pauze naar
+rato. Bij een schatting is het de klokduur, niet meer dan de schatting van
+die dag. Kloktijden op een reeks gelden elke dag opnieuw: anders werd
+"09:00-17:00" één blok van de eerste ochtend tot de laatste middag.
+
+Dezelfde tijd telt één keer, ook als er twee verlofregels voor zijn. Twee
+losse stukken op één dag tellen allebei.
 """
 from __future__ import annotations
 
@@ -35,8 +38,16 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
+from datums import maandag_van
 from overzicht import ontdubbel_diensten
 from salaris import Periode, periode_op, rond_uren
+
+_HELE_DAG = frozenset(range(24 * 60))
+
+UIT_MYMANUS = "uit MyManus"
+UIT_ROOSTER = "uit het rooster"
+GESCHAT = "geschat"
+DEELS_GESCHAT = "deels geschat"
 
 
 @dataclass(frozen=True)
@@ -47,7 +58,7 @@ class Verlofregel:
     uren: Decimal
     meegeteld: Decimal
     aangevraagd: bool
-    geschat: bool
+    herkomst: str
 
 
 @dataclass(frozen=True)
@@ -67,10 +78,19 @@ class Verlofstand:
 
 @dataclass(frozen=True)
 class _Roosterbeeld:
-    """Welke weken we al zien, en op welke weekdagen er gewoonlijk werk is."""
+    """Wat we van het rooster weten: de diensten, de weken en het patroon."""
 
-    weken_met_dienst: frozenset[tuple[int, int]]
+    per_dag: dict[date, list[dict]]
+    bekende_weken: frozenset[date]
     gewone_weekdagen: frozenset[int]
+
+
+@dataclass(frozen=True)
+class _Verdeling:
+    van: date
+    tot: date
+    per_dag: dict[date, Decimal]
+    herkomst: str
 
 
 def opbouw_uren(start: date, peildatum: date, uren_per_jaar: Decimal) -> Decimal:
@@ -96,8 +116,13 @@ def verlofstand(
     uren_per_jaar: Decimal,
     verloven: list[dict],
     diensten: list[dict],
+    bekende_weken: set[date],
     perioden: list[Periode],
 ) -> Verlofstand:
+    """bekende_weken zijn de maandagen van de weken waarvan het weekrooster
+    binnen is. Een dienst alleen zegt dat niet: die kan uit de lijst met
+    komende diensten komen, en dan weten we niets over de rest van de week.
+    """
     if not isinstance(uren_per_jaar, Decimal):
         uren_per_jaar = Decimal(str(uren_per_jaar))
     if uren_per_jaar < 0:
@@ -107,22 +132,24 @@ def verlofstand(
     per_dag: dict[date, list[dict]] = {}
     for dienst in diensten:
         per_dag.setdefault(dienst["datum"], []).append(dienst)
-    rooster = _roosterbeeld(diensten, verloven)
+    rooster = _Roosterbeeld(
+        per_dag,
+        frozenset(bekende_weken),
+        frozenset(_gewone_weekdagen(diensten, verloven)),
+    )
 
     exact_opgenomen = Decimal(0)
     exact_aangevraagd = Decimal(0)
     exact_openstaand = Decimal(0)
     exact_later = Decimal(0)
     regels: list[Verlofregel] = []
-    geordend = sorted(
-        verloven,
-        key=lambda verlof: (verlof.get("van") or date.min, verlof.get("tot") or date.min),
-    )
-    for verlof in geordend:
-        verdeling = _verdeling(verlof, per_dag, perioden, start, peildatum, rooster)
-        if verdeling is None:
-            continue
-        heel, mee, geschat, van, tot = verdeling
+    for verlof, verdeling in _verdeel_verlof(verloven, start, perioden, rooster):
+        heel = Decimal(0)
+        mee = Decimal(0)
+        for dag, uren_dag in verdeling.per_dag.items():
+            heel += uren_dag
+            if dag <= peildatum:
+                mee += uren_dag
         aangevraagd = bool(verlof.get("aangevraagd"))
         if aangevraagd:
             exact_aangevraagd += mee
@@ -137,12 +164,12 @@ def verlofstand(
         regels.append(
             Verlofregel(
                 titel=(verlof.get("titel") or "Vrij").strip() or "Vrij",
-                van=van,
-                tot=tot,
+                van=verdeling.van,
+                tot=verdeling.tot,
                 uren=uren,
                 meegeteld=meegeteld,
                 aangevraagd=aangevraagd,
-                geschat=geschat,
+                herkomst=verdeling.herkomst,
             )
         )
 
@@ -165,25 +192,6 @@ def verlofstand(
     )
 
 
-def _week_sleutel(dag: date) -> tuple[int, int]:
-    iso = dag.isocalendar()
-    return iso.year, iso.week
-
-
-def _roosterbeeld(diensten: list[dict], verloven: list[dict]) -> _Roosterbeeld:
-    """Een week is bekend zodra er een dienst in staat.
-
-    MyManus zet het rooster per week. Een vrije dag in zo'n week heeft
-    geen dienst, maar de andere dagen wel. Een week zonder enige dienst
-    kan nog niet gepubliceerd zijn, of een week waarin de verlofdiensten
-    niet op het rooster bleven staan. Die twee zien er hetzelfde uit, dus
-    schatten we. Een lege week eerder in het jaar als bekend tellen zou
-    verlof op nul zetten als de diensten wél van het rooster gingen.
-    """
-    weken = frozenset(_week_sleutel(dienst["datum"]) for dienst in diensten)
-    return _Roosterbeeld(weken, frozenset(_gewone_weekdagen(diensten, verloven)))
-
-
 def _gewone_weekdagen(diensten: list[dict], verloven: list[dict]) -> set[int]:
     """Weekdagen waarop buiten het verlof een dienst staat.
 
@@ -196,52 +204,99 @@ def _gewone_weekdagen(diensten: list[dict], verloven: list[dict]) -> set[int]:
     for verlof in verloven:
         if verlof.get("gedeeltelijk") or verlof.get("aangevraagd"):
             continue
-        van = verlof.get("van")
-        tot = verlof.get("tot")
-        if not isinstance(van, date) or not isinstance(tot, date):
-            continue
-        if tot < van:
-            van, tot = tot, van
-        dag = van
-        while dag <= tot:
-            vrij.add(dag)
-            dag += timedelta(days=1)
+        reeks = _reeks(verlof)
+        if reeks is not None:
+            vrij.update(_dagen(*reeks))
     return {dienst["datum"].weekday() for dienst in diensten if dienst["datum"] not in vrij}
 
 
-def _rooster_bekend(dag: date, rooster: _Roosterbeeld) -> bool:
-    return _week_sleutel(dag) in rooster.weken_met_dienst
+def _verdeel_verlof(verloven, start, perioden, rooster) -> list[tuple[dict, _Verdeling]]:
+    """Uren per dag voor elke verlofregel, zonder tijd dubbel te tellen.
+
+    Bij overlap houdt de eerste regel de tijd. Goedgekeurd gaat voor een
+    aanvraag: dat verlof staat al vast. Daarna gaan uren uit MyManus voor
+    onze eigen telling, en een hele dag voor een deel ervan.
+    """
+    geldig = [verlof for verlof in verloven if _reeks(verlof) is not None]
+    geldig.sort(key=_reeks)
+    voorrang = sorted(
+        range(len(geldig)),
+        key=lambda index: (
+            bool(geldig[index].get("aangevraagd")),
+            _minuten_uit_verlof(geldig[index]) is None,
+            _tijd_van(geldig[index]) != _HELE_DAG,
+        ),
+    )
+    gedekt: dict[date, frozenset[int]] = {}
+    uit = {index: _verdeling(geldig[index], start, perioden, rooster, gedekt) for index in voorrang}
+    return [(verlof, uit[index]) for index, verlof in enumerate(geldig)]
 
 
-def _verdeling(verlof, per_dag, perioden, start, peildatum, rooster):
+def _reeks(verlof) -> tuple[date, date] | None:
     van = verlof.get("van")
     tot = verlof.get("tot")
     if not isinstance(van, date) or not isinstance(tot, date):
         return None
-    if tot < van:
-        van, tot = tot, van
+    return (tot, van) if tot < van else (van, tot)
+
+
+def _verdeling(verlof, start, perioden, rooster, gedekt) -> _Verdeling:
+    """Verdeel één regel, en zet zijn tijd in gedekt voor de volgende.
+
+    Dagen vóór de start vallen pas na het verdelen weg: ze krijgen wel hun
+    deel van een MyManus-totaal, maar bepalen niet of een regel geschat is.
+    """
+    van, tot = _reeks(verlof)
     dagen = list(_dagen(van, tot))
-    if not dagen:
-        return None
-    gewichten = [
-        _uren_op_dag(dag, verlof, per_dag.get(dag, []), periode_op(perioden, dag), rooster)
-        for dag in dagen
-    ]
+    tijd = _tijd_van(verlof)
     minuten = _minuten_uit_verlof(verlof)
-    geschat = minuten is None
-    if geschat:
-        per_dag_uren = gewichten
-    else:
-        per_dag_uren = _naar_rato(minuten / Decimal(60), gewichten, len(dagen))
-    heel = Decimal(0)
-    mee = Decimal(0)
-    for dag, uren in zip(dagen, per_dag_uren):
+    geboekt = None
+    if minuten is not None:
+        gewichten = [_uren_in_tijd(dag, tijd, perioden, rooster) for dag in dagen]
+        geboekt = _naar_rato(minuten / Decimal(60), gewichten, len(dagen))
+
+    per_dag: dict[date, Decimal] = {}
+    uit_rooster = False
+    schatting = False
+    for index, dag in enumerate(dagen):
         if dag < start:
             continue
-        heel += uren
-        if dag <= peildatum:
-            mee += uren
-    return heel, mee, geschat, van, tot
+        eerder = gedekt.get(dag, frozenset())
+        if geboekt is not None:
+            vrij_deel = 1 - _deel_gedekt(dag, tijd, eerder, perioden, rooster)
+            per_dag[dag] = geboekt[index] * vrij_deel
+        else:
+            # Het verschil met wat er al lag. Zo blijven twee losse stukken
+            # op een geschatte dag samen ook binnen die ene dag.
+            per_dag[dag] = (
+                _uren_in_tijd(dag, eerder | tijd, perioden, rooster)
+                - _uren_in_tijd(dag, eerder, perioden, rooster)
+            )
+            if per_dag[dag] > 0:
+                if dag in rooster.per_dag:
+                    uit_rooster = True
+                else:
+                    schatting = True
+        gedekt[dag] = eerder | tijd
+
+    if geboekt is not None:
+        herkomst = UIT_MYMANUS
+    elif not schatting:
+        herkomst = UIT_ROOSTER
+    else:
+        herkomst = DEELS_GESCHAT if uit_rooster else GESCHAT
+    return _Verdeling(van, tot, per_dag, herkomst)
+
+
+def _deel_gedekt(dag, tijd, eerder, perioden, rooster) -> Decimal:
+    """Welk deel van dit verlof een eerdere regel al telde, van 0 tot 1."""
+    dubbel = tijd & eerder
+    if not dubbel:
+        return Decimal(0)
+    uren = _uren_in_tijd(dag, tijd, perioden, rooster)
+    if uren > 0:
+        return _uren_in_tijd(dag, dubbel, perioden, rooster) / uren
+    return Decimal(len(dubbel)) / Decimal(len(tijd))
 
 
 def _minuten_uit_verlof(verlof) -> Decimal | None:
@@ -280,16 +335,30 @@ def _dagen(van: date, tot: date):
         dag += timedelta(days=1)
 
 
-def _uren_op_dag(
-    dag: date,
-    verlof: dict,
-    diensten: list[dict],
-    periode: Periode | None,
-    rooster: _Roosterbeeld,
-) -> Decimal:
+def _tijd_van(verlof: dict) -> frozenset[int]:
+    """De minuten van de dag waarop dit verlof geldt."""
     if verlof.get("gedeeltelijk") and verlof.get("van_minuten") is not None:
-        return _deel_van_dag(dag, verlof, diensten, periode, rooster)
-    return _hele_dag(dag, diensten, periode, rooster)
+        van = int(verlof["van_minuten"])
+        tot = 23 * 60 + 59 if verlof.get("tot_minuten") is None else int(verlof["tot_minuten"])
+        return _minuten_tussen(van, tot)
+    return _HELE_DAG
+
+
+def _uren_in_tijd(dag: date, tijd: frozenset[int], perioden: list[Periode], rooster: _Roosterbeeld) -> Decimal:
+    """Uren die verlof op deze minuten van de dag kost."""
+    if not tijd:
+        return Decimal(0)
+    diensten = rooster.per_dag.get(dag)
+    if diensten:
+        if tijd == _HELE_DAG:
+            return _diensturen(diensten)
+        return sum((_overlap_met_dienst(tijd, dienst) for dienst in diensten), Decimal(0)) / Decimal(60)
+    if maandag_van(dag) in rooster.bekende_weken:
+        return Decimal(0)
+    schatting = _schatting_zonder_dienst(dag, periode_op(perioden, dag), rooster)
+    if tijd == _HELE_DAG:
+        return schatting
+    return min(Decimal(len(tijd)) / Decimal(60), schatting)
 
 
 def _diensturen(diensten: list[dict]) -> Decimal:
@@ -313,64 +382,20 @@ def _schatting_zonder_dienst(dag: date, periode: Periode | None, rooster: _Roost
     return periode.uren_per_week / Decimal(5)
 
 
-def _hele_dag(
-    dag: date,
-    diensten: list[dict],
-    periode: Periode | None,
-    rooster: _Roosterbeeld,
-) -> Decimal:
-    if diensten:
-        return _diensturen(diensten)
-    if _rooster_bekend(dag, rooster):
-        return Decimal(0)
-    return _schatting_zonder_dienst(dag, periode, rooster)
-
-
-def _deel_van_dag(
-    dag: date,
-    verlof: dict,
-    diensten: list[dict],
-    periode: Periode | None,
-    rooster: _Roosterbeeld,
-) -> Decimal:
-    van = int(verlof.get("van_minuten") or 0)
-    tot = 23 * 60 + 59 if verlof.get("tot_minuten") is None else int(verlof["tot_minuten"])
-    if diensten:
-        minuten = sum((_overlap_met_dienst(van, tot, dienst) for dienst in diensten), Decimal(0))
-        return minuten / Decimal(60)
-    if _rooster_bekend(dag, rooster):
-        return Decimal(0)
-    plafond = _schatting_zonder_dienst(dag, periode, rooster) * Decimal(60)
-    if plafond <= 0:
-        return Decimal(0)
-    return min(Decimal(_klokduur(van, tot)), plafond) / Decimal(60)
-
-
-def _overlap_met_dienst(van: int, tot: int, dienst: dict) -> Decimal:
+def _overlap_met_dienst(tijd: frozenset[int], dienst: dict) -> Decimal:
     """Minuten van de dienst die in het verlof vallen, pauze naar rato.
 
     totaal_minuten is de dienst ná de pauze. Het overlappende deel van de
     kloktijd krijgt hetzelfde deel van die netto uren.
     """
-    bruto = Decimal(0)
-    overlap = Decimal(0)
-    for begin, eind in _stukken(int(dienst["start_minuten"]), int(dienst["eind_minuten"])):
-        bruto += Decimal(eind - begin)
-        for van_stuk, tot_stuk in _stukken(van, tot):
-            overlap += Decimal(max(0, min(eind, tot_stuk) - max(begin, van_stuk)))
-    if bruto <= 0:
+    bruto = _minuten_tussen(int(dienst["start_minuten"]), int(dienst["eind_minuten"]))
+    if not bruto:
         return Decimal(0)
     totaal = Decimal(int(dienst.get("totaal_minuten") or 0))
-    return totaal * overlap / bruto
+    return totaal * Decimal(len(bruto & tijd)) / Decimal(len(bruto))
 
 
-def _stukken(van: int, tot: int) -> list[tuple[int, int]]:
+def _minuten_tussen(van: int, tot: int) -> frozenset[int]:
     if tot >= van:
-        return [(van, tot)]
-    return [(van, 24 * 60), (0, tot)]
-
-
-def _klokduur(van: int, tot: int) -> int:
-    if tot >= van:
-        return tot - van
-    return (24 * 60 - van) + tot
+        return frozenset(range(van, tot))
+    return frozenset(range(van, 24 * 60)) | frozenset(range(0, tot))

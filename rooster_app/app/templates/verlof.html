@@ -46,12 +46,12 @@
 
 <section class="kaart">
   <h2>Opgehaald verlof</h2>
-  <p class="zacht">Uren komen uit MyManus als die erbij staan. Anders tellen we de ingeroosterde uren van die dag. Staat het rooster van die week er al, dan is een dag zonder dienst vrij. Is het rooster nog niet te zien, dan schatten we de uren, zodat een hele week ongeveer de contracturen is.</p>
+  <p class="zacht">Uren komen uit MyManus als die erbij staan. Anders tellen we de ingeroosterde uren van die dag. Staat het rooster van die week er al, dan is een dag zonder dienst vrij. Is het rooster nog niet te zien, dan schatten we de uren, zodat een hele week ongeveer de contracturen is. Overlapt verlof, dan telt die tijd één keer.</p>
   {% for regel in op.regels %}
   <div class="dienst">
     <div>
       <div class="wanneer">{{ regel.titel }}</div>
-      <div class="zacht" style="margin:0">{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %} · {% if regel.aangevraagd %}aangevraagd{% else %}opgenomen{% endif %} · {% if regel.geschat %}geschat{% else %}uit MyManus{% endif %}{% if regel.meegeteld == 0 %} · telt nog niet mee{% elif regel.meegeteld != regel.uren %} · {{ regel.meegeteld|uren }} uur tot deze datum{% endif %}</div>
+      <div class="zacht" style="margin:0">{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %} · {% if regel.aangevraagd %}aangevraagd{% else %}opgenomen{% endif %} · {{ regel.herkomst }}{% if regel.meegeteld == 0 %} · telt nog niet mee{% elif regel.meegeteld != regel.uren %} · {{ regel.meegeteld|uren }} uur tot deze datum{% endif %}</div>
     </div>
     <div class="tijden">{{ regel.uren|uren }} uur</div>
   </div>

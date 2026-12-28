@@ -11,6 +11,15 @@
   schatting. Een hele week vrij komt dan ongeveer op de contracturen.
   Een week zonder enige dienst telt als nog niet bekend: anders zou
   verlof op nul uitkomen als de diensten van het rooster gingen.
+- Een week telt pas als bekend als het weekrooster zelf is opgehaald. Een
+  losse dienst uit de lijst met komende diensten is niet genoeg. Weken die
+  al in de app stonden blijven bekend; je hoeft niet te vernieuwen.
+- Overlapt verlof, dan telt die tijd op het tabblad Verlof één keer. Twee
+  losse stukken verlof op één dag blijven allebei staan. Goedgekeurd
+  verlof gaat voor een aanvraag over dezelfde dagen.
+- Bij het verlof staat nu waar de uren vandaan komen: uit MyManus, uit het
+  rooster, geschat of deels geschat. Uren van een dienst heetten eerst ook
+  geschat.
 - Staan er uren op het verlof uit MyManus, dan blijven die gelden. De
   opbouw van het saldo verandert niet. Het loon en het urensaldo ook niet.
 
