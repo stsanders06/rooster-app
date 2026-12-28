@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.11.0
+
+- Een hele dag verlof staat in de agenda als dag zonder tijd, met de titel
+  `Verlof - Bouwmarkt Voorbeeld`: het woord Verlof en de winkelnaam uit
+  MyManus. De dienst die die dag was ingepland, gaat uit de agenda.
+- Een feestdag waarop MyManus je als niet aanwezig markeert, bijvoorbeeld
+  1 januari, komt op dezelfde manier in de agenda. Werk je die feestdag
+  wél, dan blijft het een gewone dienst. Tik na de update op Vernieuwen,
+  zodat het rooster de aanwezigheid opnieuw ophaalt.
+- Verlof voor een deel van de dag begint op de starttijd. De titel noemt
+  de eindtijd, bijvoorbeeld `13:00 - verlof`. Daarnaast staat de tijd die
+  je die dag nog werkt, bijvoorbeeld `13:00 - Bouwmarkt Voorbeeld` als je
+  tot 13:00 werkt. Valt het verlof buiten de dienst, dan blijft de dienst
+  zoals hij was en komt er geen extra werkafspraak bij.
+- Bestaande afspraken van een eerdere sync worden bijgewerkt of weggehaald.
+  Er komt geen tweede reeks naast.
+
 ## 1.10.0
 
 - Bij vast maandloon is het loon van de maand alleen het vaste bedrag.

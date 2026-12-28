@@ -61,7 +61,9 @@ Eens per paar uur, en als je op **Vernieuwen** tikt:
   rekent daar zelf een saldo uit; zie hieronder.
 
 Staat de gedeelde iCloud-agenda aan, dan schrijft de add-on daarna de
-diensten en het verlof van datzelfde venster naar die agenda.
+diensten, het verlof en de vrije feestdagen van datzelfde venster naar
+die agenda. Een hele verlofdag of zo'n feestdag vervangt de dienst die
+was ingepland.
 
 Oudere weken die MyManus niet meer teruggeeft, blijven in `/data` staan.
 Een week die wél opnieuw binnenkomt, vervangt die hele week, ongeacht de
@@ -294,13 +296,19 @@ weg in de agenda-app.
    `17:00 - Bouwmarkt Voorbeeld`: de eindtijd en de winkelnaam. In de notitie
    staan de winkel met winkelcode, de afdeling als `07 - Verkoop`, de
    gewerkte tijd (`6u15m`) en de pauze (`0u45m`). Onderaan staat
-   `[AUTO-ADDED]`. Een hele vrije dag heet `Vrij` en heeft geen tijd en geen
-   herinnering. Verlof dat om een kloktijd begint of eindigt, bijvoorbeeld
-   vrij vanaf 18:00, is een afspraak met die tijd. In de notitie staan je
-   eigen tekst, de memo en de soort, en onderaan `[AUTO-ADDED]`. Een dienst
-   op dezelfde dag blijft een eigen afspraak. Een aanvraag die nog openstaat
-   krijgt `(aangevraagd)` voor de titel. Een afgewezen aanvraag komt niet
-   in de agenda.
+   `[AUTO-ADDED]`. Een hele dag verlof is een dag zonder tijd, getiteld
+   `Verlof - Bouwmarkt Voorbeeld`. De winkelnaam komt uit MyManus. De
+   dienst die die dag was ingepland, staat er dan niet meer. Een feestdag
+   waarop MyManus je als niet aanwezig markeert, bijvoorbeeld 1 januari,
+   komt op dezelfde manier in de agenda. Werk je die feestdag wél, dan
+   blijft het een gewone dienst. Verlof voor een deel van de dag begint
+   op de starttijd. De titel noemt de eindtijd, bijvoorbeeld `13:00 - verlof`.
+   Daarnaast staat de tijd die je die dag nog werkt. Valt dat verlof
+   buiten de dienst, dan blijft de dienst staan en komt er geen extra
+   werkafspraak bij. In de notitie van het verlof staan je eigen tekst,
+   de memo en de soort, en onderaan `[AUTO-ADDED]`. Een aanvraag die nog
+   openstaat krijgt `(aangevraagd)` voor de titel en laat de dienst staan.
+   Een afgewezen aanvraag komt niet in de agenda.
 6. Heb je nog een automatisering die dezelfde diensten in de agenda zet, zet
    die dan uit. Anders komen ze er dubbel in. Oude afspraken van dat script
    laat deze add-on staan.

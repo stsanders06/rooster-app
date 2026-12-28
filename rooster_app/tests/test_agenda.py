@@ -6,6 +6,9 @@ from agenda import (
     ics_voor_icloud,
     kern_van_ics,
     ontvouw_ics,
+    rooster_voor_agenda,
+    titel_verlof,
+    titel_verlof_agenda,
     uid_dienst,
     uid_voor_icloud,
     zelfde_afspraak,
@@ -127,11 +130,13 @@ def test_verlof_is_een_hele_dag_tot_en_met_de_laatste_dag():
         "omschrijving": "naar oma",
         "memo": "hond uitlaten",
         "soort": "Vakantie",
+        "werkgever": "Bouwmarkt Voorbeeld",
         "uniek": "verlof-id-42@rooster-app",
     })
     assert "DTSTART;VALUE=DATE:20261104" in ics
     assert "DTEND;VALUE=DATE:20261106" in ics
-    assert "SUMMARY:Vrij" in ics
+    assert "SUMMARY:Verlof - Bouwmarkt Voorbeeld" in ics
+    assert "TZID=Europe/Amsterdam" not in ics.split("BEGIN:VEVENT", 1)[1]
     assert "BEGIN:VALARM" not in ics
     assert "TRANSP:TRANSPARENT" in ics
     assert f"UID:rooster-app-verlof-id-42@{KENMERK}" in ics
@@ -162,7 +167,7 @@ def test_deeldagverlof_heeft_een_tijd_en_geen_herinnering():
     })
     assert "DTSTART;TZID=Europe/Amsterdam:20261010T180000" in ics
     assert "DTEND;TZID=Europe/Amsterdam:20261012T120000" in ics
-    assert "SUMMARY:(aangevraagd) Vrij 18:00-12:00" in ics
+    assert "SUMMARY:(aangevraagd) 12:00 - verlof" in ics
     assert "BEGIN:VALARM" not in ics
     assert "VALUE=DATE" not in ics
     assert kern_van_ics(ics)["omschrijving"].split("\n") == ["Soort: Vakantie", "", MARKERING]
@@ -186,3 +191,188 @@ def test_einde_op_2400_is_middernacht_de_volgende_dag():
     assert "DTSTART;TZID=Europe/Amsterdam:20261010T160000" in ics
     assert "DTEND;TZID=Europe/Amsterdam:20261011T000000" in ics
     assert "DTSTAMP:20261010T083000Z" in ics
+
+
+def _verlof_dag(**wijzigingen):
+    basis = dict(
+        van=date(2026, 10, 10),
+        tot=date(2026, 10, 10),
+        code="V",
+        omschrijving="",
+        memo="",
+        soort="Vakantie",
+        gedeeltelijk=False,
+        aangevraagd=False,
+        uniek="verlof-id-42@rooster-app",
+    )
+    basis.update(wijzigingen)
+    return basis
+
+
+def test_maandscherm_houdt_vrij_agenda_zegt_verlof():
+    heel = _verlof_dag(werkgever="Bouwmarkt Voorbeeld")
+    deel = _verlof_dag(
+        gedeeltelijk=True,
+        van_minuten=13 * 60,
+        tot_minuten=18 * 60,
+    )
+    assert titel_verlof(heel) == "Vrij"
+    assert titel_verlof_agenda(heel) == "Verlof - Bouwmarkt Voorbeeld"
+    assert titel_verlof(deel) == "Vrij 13:00-18:00"
+    assert titel_verlof_agenda(deel) == "18:00 - verlof"
+
+
+def test_hele_verlofdag_verbergt_de_ingeplande_dienst():
+    items = rooster_voor_agenda([_dienst()], [_verlof_dag()], "Bouwmarkt Voorbeeld")
+    assert [soort for soort, _item in items] == ["verlof"]
+    assert items[0][1]["werkgever"] == "Bouwmarkt Voorbeeld"
+    ics = _ics(verlof=items[0][1])
+    assert "SUMMARY:Verlof - Bouwmarkt Voorbeeld" in ics
+    assert "DTSTART;VALUE=DATE:20261010" in ics
+    assert "DTEND;VALUE=DATE:20261011" in ics
+    assert "TZID=Europe/Amsterdam" not in ics.split("BEGIN:VEVENT", 1)[1]
+    assert "T090000" not in ics
+    assert "T180000" not in ics
+    assert "18:00 - Bouwmarkt Voorbeeld" not in ics
+
+
+def test_deeldagverlof_knipt_de_dienst_in_werktijd_en_verlof():
+    # Dienst 09:00–18:00, verlof vanaf 13:00. Werken tot 13:00, daarna verlof.
+    verlof = _verlof_dag(
+        gedeeltelijk=True,
+        van_minuten=13 * 60,
+        tot_minuten=18 * 60,
+        uniek="verlof-id-7@rooster-app",
+    )
+    items = rooster_voor_agenda([_dienst()], [verlof], "Bouwmarkt Voorbeeld")
+    soorten = [soort for soort, _item in items]
+    assert soorten == ["dienst", "verlof"]
+    dienst = items[0][1]
+    assert dienst["start_minuten"] == 9 * 60
+    assert dienst["eind_minuten"] == 13 * 60
+    assert dienst["uniek"] == uid_dienst(date(2026, 10, 10))
+    werk = kern_van_ics(_ics(dienst))
+    vrij = kern_van_ics(_ics(verlof=items[1][1]))
+    assert werk["samenvatting"] == "13:00 - Bouwmarkt Voorbeeld"
+    assert werk["start"] == "20261010T090000"
+    assert werk["einde"] == "20261010T130000"
+    assert vrij["samenvatting"] == "18:00 - verlof"
+    assert vrij["start"] == "20261010T130000"
+    assert vrij["einde"] == "20261010T180000"
+
+
+def test_deeldagverlof_zonder_overlap_houdt_de_dienst():
+    # Verlof vanaf 18:00, dienst tot 18:00: geen overlap, geen verzonnen werk.
+    verlof = _verlof_dag(
+        gedeeltelijk=True,
+        van_minuten=18 * 60,
+        tot_minuten=23 * 60 + 59,
+    )
+    items = rooster_voor_agenda([_dienst()], [verlof])
+    dienst = next(item for soort, item in items if soort == "dienst")
+    assert dienst["start_minuten"] == 9 * 60
+    assert dienst["eind_minuten"] == 18 * 60
+    vrij = next(item for soort, item in items if soort == "verlof")
+    assert titel_verlof_agenda(vrij) == "23:59 - verlof"
+
+
+def test_deeldagverlof_zonder_dienst_verzint_geen_werkafspraak():
+    verlof = _verlof_dag(
+        gedeeltelijk=True,
+        van_minuten=13 * 60,
+        tot_minuten=17 * 60,
+    )
+    items = rooster_voor_agenda([], [verlof], "Bouwmarkt Voorbeeld")
+    assert [soort for soort, _item in items] == ["verlof"]
+    ics = _ics(verlof=items[0][1])
+    assert "SUMMARY:17:00 - verlof" in ics
+    assert "DTSTART;TZID=Europe/Amsterdam:20261010T130000" in ics
+    assert "Bouwmarkt" not in kern_van_ics(ics)["samenvatting"]
+
+
+def test_deeldagverlof_midden_op_de_dag_houdt_twee_werkstukken():
+    dienst = _dienst(
+        pauzes=[(12 * 60, 12 * 60 + 45)],
+        pauze_minuten=45,
+        totaal_minuten=8 * 60 + 15,
+    )
+    verlof = _verlof_dag(
+        gedeeltelijk=True,
+        van_minuten=12 * 60,
+        tot_minuten=14 * 60,
+    )
+    items = rooster_voor_agenda([dienst], [verlof])
+    diensten = [item for soort, item in items if soort == "dienst"]
+    assert len(diensten) == 2
+    assert diensten[0]["start_minuten"] == 9 * 60
+    assert diensten[0]["eind_minuten"] == 12 * 60
+    assert diensten[0]["uniek"] == dienst["uniek"]
+    assert diensten[0]["pauze_minuten"] == 0
+    assert diensten[1]["start_minuten"] == 14 * 60
+    assert diensten[1]["eind_minuten"] == 18 * 60
+    assert diensten[1]["uniek"].endswith("-deel-2@rooster-app")
+    assert kern_van_ics(_ics(diensten[1]))["samenvatting"] == "18:00 - Bouwmarkt Voorbeeld"
+
+
+def test_feestdag_niet_aanwezig_wordt_verlof_geen_dienst():
+    dienst = _dienst(
+        datum=date(2027, 1, 1),
+        uniek=uid_dienst(date(2027, 1, 1), "9"),
+        uurcode="FT",
+        uurcode_naam="FT (N) Feestdag (totaal) (FT)",
+        aanwezig=False,
+    )
+    items = rooster_voor_agenda([dienst], [], "Bouwmarkt Voorbeeld")
+    assert [soort for soort, _item in items] == ["verlof"]
+    vrij = items[0][1]
+    assert vrij["uniek"] == dienst["uniek"]
+    ics = _ics(verlof=vrij)
+    assert "SUMMARY:Verlof - Bouwmarkt Voorbeeld" in ics
+    assert "DTSTART;VALUE=DATE:20270101" in ics
+    assert "DTEND;VALUE=DATE:20270102" in ics
+    assert "TZID=Europe/Amsterdam" not in ics.split("BEGIN:VEVENT", 1)[1]
+    assert "T090000" not in ics
+    assert "BEGIN:VALARM" not in ics
+
+
+def test_feestdag_wel_gewerkt_blijft_een_dienst():
+    dienst = _dienst(
+        datum=date(2027, 1, 1),
+        uurcode="FT",
+        uurcode_naam="Feestdag",
+        aanwezig=True,
+    )
+    items = rooster_voor_agenda([dienst], [])
+    assert [soort for soort, _item in items] == ["dienst"]
+    assert kern_van_ics(_ics(items[0][1]))["samenvatting"] == "18:00 - Bouwmarkt Voorbeeld"
+
+
+def test_open_aanvraag_laat_de_dienst_staan():
+    items = rooster_voor_agenda(
+        [_dienst()],
+        [_verlof_dag(aangevraagd=True, werkgever="Bouwmarkt Voorbeeld")],
+    )
+    assert [soort for soort, _item in items] == ["dienst", "verlof"]
+    assert titel_verlof_agenda(items[1][1]) == "(aangevraagd) Verlof - Bouwmarkt Voorbeeld"
+
+
+def test_oude_dienst_zonder_aanwezigheid_blijft_tot_de_sync():
+    # Zonder aanwezig-veld is nog niet te zien of de feestdag vrij is.
+    dienst = _dienst(datum=date(2027, 1, 1), uurcode="FT", uurcode_naam="Feestdag")
+    items = rooster_voor_agenda([dienst], [])
+    assert [soort for soort, _item in items] == ["dienst"]
+
+
+def test_hele_dag_als_deeltijd_0000_2359_blijft_een_dag_zonder_tijd():
+    verlof = _verlof_dag(
+        gedeeltelijk=True,
+        van_minuten=0,
+        tot_minuten=23 * 60 + 59,
+        werkgever="Bouwmarkt Voorbeeld",
+    )
+    items = rooster_voor_agenda([_dienst()], [verlof], "Bouwmarkt Voorbeeld")
+    assert [soort for soort, _item in items] == ["verlof"]
+    ics = _ics(verlof=items[0][1])
+    assert "SUMMARY:Verlof - Bouwmarkt Voorbeeld" in ics
+    assert "DTSTART;VALUE=DATE:20261010" in ics
+    assert "TZID=Europe/Amsterdam" not in ics.split("BEGIN:VEVENT", 1)[1]

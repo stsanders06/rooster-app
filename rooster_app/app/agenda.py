@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
-from datums import minuten_naar_klok
+from datums import feestdagen, minuten_naar_klok
 
 # Dezelfde slotregel als de afspraken die er al stonden. Eigen afspraken
 # herkennen we aan de UID en aan X-ROOSTER-APP, niet aan deze tekst.
@@ -87,6 +87,264 @@ def titel_verlof(verlof: dict) -> str:
     if verlof.get("aangevraagd"):
         return f"(aangevraagd) {kern}"
     return kern
+
+
+def werkgever_naam(*bronnen) -> str:
+    """Winkelnaam uit het rooster of uit een dienst. Leeg als niets bekend is."""
+    for bron in bronnen:
+        if isinstance(bron, str):
+            naam = bron.strip()
+            if naam:
+                return naam
+            continue
+        if isinstance(bron, dict):
+            naam = (bron.get("werkgever") or bron.get("winkel") or "").strip()
+            if naam:
+                return naam
+            continue
+        if isinstance(bron, (list, tuple)):
+            naam = werkgever_naam(*bron)
+            if naam:
+                return naam
+    return ""
+
+
+def _met_aanvraag(kern: str, verlof: dict) -> str:
+    if verlof.get("aangevraagd"):
+        return f"(aangevraagd) {kern}"
+    return kern
+
+
+def verlof_is_hele_dag(verlof: dict) -> bool:
+    """Een hele dag, ook als MyManus 00:00–23:59 als deeltijd meestuurt."""
+    if not verlof.get("gedeeltelijk"):
+        return True
+    start = verlof.get("van_minuten")
+    eind = verlof.get("tot_minuten")
+    return start in (None, 0) and eind in (None, EINDE_VAN_DE_DAG)
+
+
+def titel_verlof_agenda(verlof: dict) -> str:
+    """Titel in de gedeelde agenda. Het maandscherm houdt `Vrij`.
+
+    Een hele dag noemt de winkel, zodat de gezinsagenda ziet waar je
+    niet bent. Deeltijdverlof begint op de starttijd; de titel noemt
+    het einde, net als bij een dienst.
+    """
+    if verlof_is_hele_dag(verlof):
+        naam = werkgever_naam(verlof)
+        kern = f"Verlof - {naam}" if naam else "Verlof"
+        return _met_aanvraag(kern, verlof)
+    eind = verlof.get("tot_minuten")
+    if eind is None:
+        eind = EINDE_VAN_DE_DAG
+    return _met_aanvraag(f"{minuten_naar_klok(int(eind))} - verlof", verlof)
+
+
+def _aanwezig_nee(dienst: dict) -> bool:
+    waarde = dienst.get("aanwezig")
+    return waarde is False or waarde == 0
+
+
+def dienst_feestdag_vrij(dienst: dict) -> bool:
+    """Feestdag waarop MyManus 'niet aanwezig' zette. Werken blijft een dienst.
+
+    Zonder aanwezigheidsveld, tot de volgende sync, blijft de oude dienst
+    staan. De uurcode of de cao-datum herkent de feestdag.
+    """
+    if not _aanwezig_nee(dienst):
+        return False
+    tekst = f"{dienst.get('uurcode') or ''} {dienst.get('uurcode_naam') or ''}".lower()
+    if "feestdag" in tekst or (dienst.get("uurcode") or "").strip().upper() == "FT":
+        return True
+    dag = dienst["datum"]
+    return dag in feestdagen(dag.year)
+
+
+def uid_dienst_stuk(uniek: str, volgorde: int) -> str:
+    """Eerste stuk houdt de bestaande UID. Een tweede stuk krijgt een eigen."""
+    if volgorde <= 1:
+        return uniek
+    kern, _, rest = (uniek or "dienst").partition("@")
+    return f"{kern}-deel-{int(volgorde)}@{rest or 'rooster-app'}"
+
+
+_DAG = 24 * 60
+
+
+def _abs_eind(start: int, eind: int) -> int:
+    """Einde op een doorlopende as. 22:00–06:00 loopt tot 30:00."""
+    start = int(start)
+    eind = int(eind)
+    if eind <= start:
+        return eind + _DAG
+    return eind
+
+
+def _verlof_blok(verlof: dict) -> tuple[int, int]:
+    start = int(verlof.get("van_minuten") or 0)
+    eind = verlof.get("tot_minuten")
+    eind = EINDE_VAN_DE_DAG if eind is None else int(eind)
+    return start, _abs_eind(start, eind)
+
+
+def _trek_af(werk: tuple[int, int], vrij: tuple[int, int]) -> list[tuple[int, int]]:
+    werk0, werk1 = werk
+    vrij0, vrij1 = vrij
+    if vrij1 <= werk0 or vrij0 >= werk1:
+        return [werk]
+    uit = []
+    if vrij0 > werk0:
+        uit.append((werk0, min(vrij0, werk1)))
+    if vrij1 < werk1:
+        uit.append((max(vrij1, werk0), werk1))
+    return [(begin, eind) for begin, eind in uit if eind > begin]
+
+
+def _pauze_abs(dienst: dict, begin: int, eind: int) -> tuple[int, int]:
+    start = int(dienst["start_minuten"])
+    dienst_eind = _abs_eind(start, dienst["eind_minuten"])
+    p0 = int(begin)
+    p1 = int(eind) if int(eind) > int(begin) else int(eind) + _DAG
+    # Een pauze na middernacht hoort bij een nachtdienst, niet bij 00:xx.
+    if p0 < start and dienst_eind > _DAG:
+        p0 += _DAG
+        p1 += _DAG
+    return p0, p1
+
+
+def _knip_dienst(dienst: dict, abs_start: int, abs_eind: int, uniek: str) -> dict:
+    """Dienst terugbrengen tot het stuk dat nog gewerkt wordt."""
+    dagen, start = divmod(int(abs_start), _DAG)
+    eind = int(abs_eind) - dagen * _DAG
+    nieuw = dict(dienst)
+    nieuw["datum"] = dienst["datum"] + timedelta(days=dagen)
+    nieuw["start_minuten"] = start
+    nieuw["eind_minuten"] = eind
+    nieuw["uniek"] = uniek
+    pauzes = []
+    pauze_minuten = 0
+    for paar in dienst.get("pauzes") or []:
+        if not isinstance(paar, (list, tuple)) or len(paar) < 2:
+            continue
+        p0, p1 = _pauze_abs(dienst, paar[0], paar[1])
+        knip0 = max(p0, abs_start)
+        knip1 = min(p1, abs_eind)
+        if knip1 <= knip0:
+            continue
+        # Terug naar klokminuten van de (eventueel verschoven) dienstdatum.
+        pauzes.append((knip0 - dagen * _DAG, knip1 - dagen * _DAG))
+        pauze_minuten += knip1 - knip0
+    nieuw["pauzes"] = pauzes
+    nieuw["pauze_minuten"] = pauze_minuten
+    nieuw["totaal_minuten"] = max(0, int(abs_eind) - int(abs_start) - pauze_minuten)
+    return nieuw
+
+
+def _hele_dag_dekt(verloven: list[dict], dag: date) -> bool:
+    for verlof in verloven:
+        if verlof.get("aangevraagd") or not verlof_is_hele_dag(verlof):
+            continue
+        if verlof["van"] <= dag <= verlof["tot"]:
+            return True
+    return False
+
+
+def _deeldag_op(verloven: list[dict], dag: date) -> list[dict]:
+    uit = []
+    for verlof in verloven:
+        if verlof.get("aangevraagd") or verlof_is_hele_dag(verlof):
+            continue
+        if verlof["van"] <= dag <= verlof["tot"]:
+            uit.append(verlof)
+    return uit
+
+
+def _feestdag_als_verlof(dienst: dict, werkgever: str) -> dict:
+    """Zelfde UID als de dienst, zodat de oude werkafspraak wordt bijgewerkt."""
+    naam = werkgever_naam(dienst, werkgever)
+    return {
+        "van": dienst["datum"],
+        "tot": dienst["datum"],
+        "code": dienst.get("uurcode") or "FT",
+        "omschrijving": "",
+        "memo": "",
+        "soort": (dienst.get("uurcode_naam") or "Feestdag").strip() or "Feestdag",
+        "gedeeltelijk": False,
+        "aangevraagd": False,
+        "uniek": dienst.get("uniek") or uid_dienst(dienst["datum"]),
+        "werkgever": naam,
+    }
+
+
+def rooster_voor_agenda(
+    diensten: list[dict],
+    verloven: list[dict],
+    werkgever: str = "",
+) -> list[tuple[str, dict]]:
+    """Diensten en verlof zoals ze in de agenda horen.
+
+    Een hele verlofdag of een feestdag met 'niet aanwezig' wordt één
+    vrije dag. De ingeplande dienst gaat eraf. Deeltijdverlof knipt de
+    dienst in het stuk dat je nog werkt. Zonder overlap blijft de dienst
+    zoals hij was: een verlof naast een vrije avond is geen extra werk.
+    Een open aanvraag laat de dienst staan.
+    """
+    naam = werkgever_naam(werkgever, diensten)
+    uit: list[tuple[str, dict]] = []
+    gezien_feestdag: set[date] = set()
+
+    for dienst in diensten:
+        dag = dienst["datum"]
+        if _hele_dag_dekt(verloven, dag):
+            continue
+        if dienst_feestdag_vrij(dienst):
+            if dag in gezien_feestdag:
+                continue
+            gezien_feestdag.add(dag)
+            uit.append(("verlof", _feestdag_als_verlof(dienst, naam)))
+            continue
+        delen = _deeldag_op(verloven, dag)
+        if not delen:
+            uit.append(("dienst", dienst))
+            continue
+        start = int(dienst["start_minuten"])
+        rest = [(start, _abs_eind(start, dienst["eind_minuten"]))]
+        for verlof in delen:
+            volgend = []
+            blok = _verlof_blok(verlof)
+            for stuk in rest:
+                volgend.extend(_trek_af(stuk, blok))
+            rest = volgend
+        if not rest:
+            continue
+        origineel = (start, _abs_eind(start, dienst["eind_minuten"]))
+        if rest == [origineel]:
+            uit.append(("dienst", dienst))
+            continue
+        basis = dienst.get("uniek") or uid_dienst(
+            dag, dienst.get("bron_id") or None, int(dienst.get("volgorde") or 1)
+        )
+        for index, (stuk0, stuk1) in enumerate(rest, start=1):
+            uit.append(("dienst", _knip_dienst(dienst, stuk0, stuk1, uid_dienst_stuk(basis, index))))
+
+    for verlof in verloven:
+        kopie = dict(verlof)
+        if not werkgever_naam(kopie):
+            # Alleen de winkel van een dienst op deze verlofdagen. Een andere
+            # dag in het venster mag de titel niet laten meeschuiven.
+            eigen = ""
+            dag = verlof["van"]
+            while dag <= verlof["tot"] and not eigen:
+                for dienst in diensten:
+                    if dienst["datum"] == dag:
+                        eigen = werkgever_naam(dienst)
+                        if eigen:
+                            break
+                dag += timedelta(days=1)
+            kopie["werkgever"] = eigen or werkgever_naam(werkgever)
+        uit.append(("verlof", kopie))
+    return uit
 
 
 def omschrijving_verlof(verlof: dict) -> str:
@@ -293,11 +551,11 @@ def ics_voor_icloud(
             verlof.get("bron_id"),
         )
         uid = uid_voor_icloud(basis, kenmerk)
-        titel = titel_verlof(verlof)
+        titel = titel_verlof_agenda(verlof)
         tekst = omschrijving_verlof(verlof)
         # Een deeltijdverlof heeft een kloktijd. Een hele dag blijft een
         # datum zonder tijd, en krijgt geen herinnering: het is geen dienst.
-        if verlof.get("gedeeltelijk"):
+        if verlof.get("gedeeltelijk") and not verlof_is_hele_dag(verlof):
             start = int(verlof.get("van_minuten") or 0)
             eind = int(verlof["tot_minuten"]) if verlof.get("tot_minuten") is not None else EINDE_VAN_DE_DAG
             begin = [

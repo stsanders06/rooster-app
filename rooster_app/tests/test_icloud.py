@@ -15,6 +15,7 @@ from icloud import (
     IcloudFout,
     _afspraken_uit,
     _gewenste_afspraken,
+    href_voor,
     spiegel_naar_icloud,
     tekst_van_verslag,
     verwijder_vorige_voorbeeld,
@@ -1022,10 +1023,11 @@ def test_dienst_en_deeldagverlof_blijven_twee_afspraken():
     )
     assert len(gewenst) == 2
     dienst = next(item["ics"] for item in gewenst.values() if "DTSTART;TZID=Europe/Amsterdam:20261010T090000" in item["ics"])
-    verlof = next(item["ics"] for item in gewenst.values() if "Vrij vanaf 18:00" in item["ics"])
+    verlof = next(item["ics"] for item in gewenst.values() if "23:59 - verlof" in item["ics"])
     assert "BEGIN:VALARM" in dienst
     assert "BEGIN:VALARM" not in verlof
     assert "DTSTART;TZID=Europe/Amsterdam:20261010T180000" in verlof
+    assert kern_van_ics(dienst)["samenvatting"] == "18:00 - Bouwmarkt Voorbeeld"
 
 
 def test_geannuleerde_afspraak_wordt_opnieuw_gezet():
@@ -1479,4 +1481,99 @@ def test_ontdubbelde_diensten_vullen_een_lege_agenda():
     tekst = tekst_van_verslag(verslag)
     assert tekst == "Agenda Diensten voorbeeld: 1 gewenst, 0 gevonden, 1 nieuw, 0 bijgewerkt, 0 verwijderd"
     assert tekst in opslag.lees_icloud_status()["verslag"]
+
+
+def test_hele_verlofdag_haalt_de_oude_dienst_uit_de_agenda():
+    inst = _zet_icloud()
+    dienst = _dienst()
+    opslag.bewaar_diensten([dienst])
+    opslag.meta_set("winkel", "Bouwmarkt Voorbeeld")
+    nep = NepAgenda()
+    spiegel_naar_icloud(opslag, VANDAAG, client=nep)
+    oude_uid = uid_voor_icloud(dienst["uniek"], inst["kenmerk"])
+    assert href_voor(AGENDA, oude_uid) in nep.opgeslagen
+
+    opslag.vervang_verlof_van_jaren([2026], [{
+        "van": date(2026, 10, 10),
+        "tot": date(2026, 10, 10),
+        "code": "V",
+        "omschrijving": "",
+        "uniek": "verlof-id-42@rooster-app",
+    }])
+    nep.geschreven.clear()
+    nep.verwijderd.clear()
+    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
+    assert verslag["verwijderd"] == 1
+    assert verslag["aangemaakt"] == 1
+    assert href_voor(AGENDA, oude_uid) not in nep.opgeslagen
+    kernen = [kern_van_ics(waarde["ics"]) for waarde in nep.opgeslagen.values()]
+    assert [kern["samenvatting"] for kern in kernen] == ["Verlof - Bouwmarkt Voorbeeld"]
+    assert all("18:00 - Bouwmarkt Voorbeeld" != kern["samenvatting"] for kern in kernen)
+
+
+def test_feestdag_werkt_de_bestaande_dienstafspraak_bij():
+    inst = _zet_icloud()
+    dienst = _dienst(
+        datum=date(2027, 1, 1),
+        uniek=uid_dienst(date(2027, 1, 1), "9"),
+        uurcode="FT",
+        uurcode_naam="FT (N) Feestdag (totaal) (FT)",
+        aanwezig=True,
+    )
+    opslag.bewaar_diensten([dienst])
+    nep = NepAgenda()
+    # VANDAAG is 10 oktober 2026; het venster loopt tot vijf weken vooruit,
+    # dus 1 januari 2027 valt erbuiten. Spiegel met een dag dichterbij.
+    vandaag = date(2026, 12, 20)
+    spiegel_naar_icloud(opslag, vandaag, client=nep)
+    uid = uid_voor_icloud(dienst["uniek"], inst["kenmerk"])
+    href = href_voor(AGENDA, uid)
+    assert kern_van_ics(nep.opgeslagen[href]["ics"])["samenvatting"] == "18:00 - Bouwmarkt Voorbeeld"
+
+    vrij = dict(dienst, aanwezig=False)
+    opslag.vervang_week(date(2027, 1, 1), date(2027, 1, 1), [vrij])
+    nep.geschreven.clear()
+    verslag = spiegel_naar_icloud(opslag, vandaag, client=nep)
+    assert verslag["bijgewerkt"] == 1
+    assert verslag["aangemaakt"] == 0
+    assert verslag["verwijderd"] == 0
+    assert list(nep.opgeslagen) == [href]
+    kern = kern_van_ics(nep.opgeslagen[href]["ics"])
+    assert kern["samenvatting"] == "Verlof - Bouwmarkt Voorbeeld"
+    assert kern["start"] == "20270101"
+
+
+def test_deeldagverlof_werkt_de_dienst_bij_en_zet_verlof_ernaast():
+    inst = _zet_icloud()
+    dienst = _dienst()
+    opslag.bewaar_diensten([dienst])
+    nep = NepAgenda()
+    spiegel_naar_icloud(opslag, VANDAAG, client=nep)
+
+    opslag.vervang_verlof_van_jaren([2026], [{
+        "van": date(2026, 10, 10),
+        "tot": date(2026, 10, 10),
+        "code": "V",
+        "omschrijving": "",
+        "gedeeltelijk": True,
+        "van_minuten": 13 * 60,
+        "tot_minuten": 18 * 60,
+        "uniek": "verlof-id-7@rooster-app",
+    }])
+    nep.geschreven.clear()
+    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
+    assert verslag["bijgewerkt"] == 1
+    assert verslag["aangemaakt"] == 1
+    assert verslag["verwijderd"] == 0
+    kernen = {
+        kern_van_ics(waarde["ics"])["uid"]: kern_van_ics(waarde["ics"])
+        for waarde in nep.opgeslagen.values()
+    }
+    werk = kernen[uid_voor_icloud(dienst["uniek"], inst["kenmerk"])]
+    vrij = kernen[uid_voor_icloud("verlof-id-7@rooster-app", inst["kenmerk"])]
+    assert werk["samenvatting"] == "13:00 - Bouwmarkt Voorbeeld"
+    assert werk["start"] == "20261010T090000"
+    assert werk["einde"] == "20261010T130000"
+    assert vrij["samenvatting"] == "18:00 - verlof"
+    assert vrij["start"] == "20261010T130000"
 

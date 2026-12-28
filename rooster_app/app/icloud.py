@@ -27,7 +27,7 @@ import xml.etree.ElementTree as ElementTree
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from agenda import ics_voor_icloud, kern_van_ics, zelfde_afspraak
+from agenda import ics_voor_icloud, kern_van_ics, rooster_voor_agenda, zelfde_afspraak
 from datums import bereik_rond
 
 log = logging.getLogger("rooster")
@@ -857,18 +857,25 @@ def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: d
 
     Zelfde rijen als het maandscherm: één rij per dag en kloktijd, ook als
     de oude sleutel en de sleutel met het MyManus-id allebei in de database
-    staan. Het kenmerk zit in de UID die we schrijven; het haalt geen dienst
-    uit deze lijst. Een dienst buiten het venster hoort hier niet in, een
-    dienst erbinnen altijd wel.
+    staan. Daarna bepaalt de agendaweergave wat er écht in de agenda komt:
+    een hele verlofdag of een vrije feestdag zonder de oude dienst, en
+    deeltijdverlof naast het stuk dat nog gewerkt wordt. Het kenmerk zit
+    in de UID die we schrijven; het haalt geen dienst uit deze lijst.
     """
     uit = {}
-    for dienst in opslag.diensten_tussen(van, tot):
-        uid, ics = ics_voor_icloud(dienst, None, kenmerk, alarm_uren=opslag.alarm_uren())
-        uit[uid] = {"href": href_voor(agenda_url, uid), "ics": ics, "kern": kern_van_ics(ics)}
-    for verlof in opslag.alle_verlof():
-        if verlof["tot"] < van or verlof["van"] > tot:
-            continue
-        uid, ics = ics_voor_icloud(None, verlof, kenmerk, alarm_uren=opslag.alarm_uren())
+    diensten = opslag.diensten_tussen(van, tot)
+    verloven = [
+        verlof
+        for verlof in opslag.alle_verlof()
+        if not (verlof["tot"] < van or verlof["van"] > tot)
+    ]
+    werkgever = opslag.meta_get("winkel") or ""
+    alarm = opslag.alarm_uren()
+    for soort, item in rooster_voor_agenda(diensten, verloven, werkgever):
+        if soort == "dienst":
+            uid, ics = ics_voor_icloud(item, None, kenmerk, alarm_uren=alarm)
+        else:
+            uid, ics = ics_voor_icloud(None, item, kenmerk, alarm_uren=alarm)
         uit[uid] = {"href": href_voor(agenda_url, uid), "ics": ics, "kern": kern_van_ics(ics)}
     return uit
 
