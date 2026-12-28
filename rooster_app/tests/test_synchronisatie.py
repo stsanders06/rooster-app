@@ -1259,3 +1259,43 @@ def test_404_op_een_week_blijft_leeg_zonder_melding(monkeypatch):
     )
     assert verslag["weken"] == 1
     assert verslag["waarschuwingen"] == []
+
+
+def test_alleen_het_weekrooster_maakt_een_week_bekend(monkeypatch):
+    """Week 42 mislukt, maar upcoming heeft er al een dienst in."""
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+
+    class _Nep(Nep):
+        def _antwoord(self, pad):
+            if pad.endswith("/schedule/2026/42/fromData"):
+                raise ManusFout("MyManus antwoordde met een fout (400).", 400)
+            return super()._antwoord(pad)
+
+    synchroniseer(_Nep(), opslag, date(2026, 10, 10), pauze=0, weken=[(2026, 41), (2026, 42)])
+    assert any(dienst["datum"] == date(2026, 10, 13) for dienst in opslag.alle_diensten())
+    assert opslag.bekende_roosterweken() == {date(2026, 10, 5)}
+
+
+def test_leeg_weekrooster_maakt_een_week_niet_bekend():
+    maandag, zondag = date(2026, 10, 12), date(2026, 10, 18)
+    opslag.vervang_week(maandag, zondag, [])
+    assert opslag.bekende_roosterweken() == set()
+    opslag.vervang_week(maandag, zondag, [_dienst_op(date(2026, 10, 18))])
+    assert opslag.bekende_roosterweken() == {maandag}
+    opslag.vervang_week(maandag, zondag, [])
+    assert opslag.bekende_roosterweken() == set()
+
+
+def test_bestaande_database_houdt_zijn_weken_bekend_zonder_vernieuwen():
+    # Zo ziet een database van vóór 1.11.0 eruit: diensten, geen weken.
+    opslag.bewaar_diensten([_dienst_op(date(2026, 10, 18)), _dienst_op(date(2027, 1, 1))])
+    with opslag.verbinding() as conn:
+        conn.execute("DROP TABLE roosterweken")
+        conn.execute("DELETE FROM meta WHERE sleutel = 'roosterweken_gevuld'")
+    opslag.init_db()
+    assert opslag.bekende_roosterweken() == {date(2026, 10, 12), date(2026, 12, 28)}
+
+    # Eenmalig: een herstart maakt een week met alleen een komende dienst niet bekend.
+    opslag.bewaar_diensten([_dienst_op(date(2027, 1, 12))])
+    opslag.init_db()
+    assert date(2027, 1, 11) not in opslag.bekende_roosterweken()
