@@ -25,8 +25,9 @@ patroon, dan maandag tot en met vrijdag een vijfde.
 
 Een deel van de dag is het overlappende stuk van de dienst, pauze naar
 rato. Bij een schatting is het de klokduur, niet meer dan de schatting van
-die dag. Kloktijden op een reeks gelden elke dag opnieuw: anders werd
-"09:00-17:00" één blok van de eerste ochtend tot de laatste middag.
+die dag. Kloktijden op een reeks zijn één periode, van de begintijd op de
+eerste dag tot de eindtijd op de laatste. De dagen ertussen zijn hele
+verlofdagen. Zo staat het ook in de agenda.
 
 Dezelfde tijd telt één keer, ook als er twee verlofregels voor zijn. Twee
 losse stukken op één dag tellen allebei.
@@ -43,6 +44,7 @@ from overzicht import ontdubbel_diensten
 from salaris import Periode, periode_op, rond_uren
 
 _HELE_DAG = frozenset(range(24 * 60))
+_LAATSTE_MINUUT = 23 * 60 + 59
 
 UIT_MYMANUS = "uit MyManus"
 UIT_ROOSTER = "uit het rooster"
@@ -202,11 +204,11 @@ def _gewone_weekdagen(diensten: list[dict], verloven: list[dict]) -> set[int]:
     """
     vrij = set()
     for verlof in verloven:
-        if verlof.get("gedeeltelijk") or verlof.get("aangevraagd"):
+        if verlof.get("aangevraagd"):
             continue
         reeks = _reeks(verlof)
         if reeks is not None:
-            vrij.update(_dagen(*reeks))
+            vrij.update(dag for dag in _dagen(*reeks) if _tijd_op(verlof, dag) == _HELE_DAG)
     return {dienst["datum"].weekday() for dienst in diensten if dienst["datum"] not in vrij}
 
 
@@ -224,7 +226,7 @@ def _verdeel_verlof(verloven, start, perioden, rooster) -> list[tuple[dict, _Ver
         key=lambda index: (
             bool(geldig[index].get("aangevraagd")),
             _minuten_uit_verlof(geldig[index]) is None,
-            _tijd_van(geldig[index]) != _HELE_DAG,
+            _heeft_kloktijd(geldig[index]),
         ),
     )
     gedekt: dict[date, frozenset[int]] = {}
@@ -248,17 +250,17 @@ def _verdeling(verlof, start, perioden, rooster, gedekt) -> _Verdeling:
     """
     van, tot = _reeks(verlof)
     dagen = list(_dagen(van, tot))
-    tijd = _tijd_van(verlof)
+    tijden = [_tijd_op(verlof, dag) for dag in dagen]
     minuten = _minuten_uit_verlof(verlof)
     geboekt = None
     if minuten is not None:
-        gewichten = [_uren_in_tijd(dag, tijd, perioden, rooster) for dag in dagen]
+        gewichten = [_uren_in_tijd(dag, tijd, perioden, rooster) for dag, tijd in zip(dagen, tijden)]
         geboekt = _naar_rato(minuten / Decimal(60), gewichten, len(dagen))
 
     per_dag: dict[date, Decimal] = {}
     uit_rooster = False
     schatting = False
-    for index, dag in enumerate(dagen):
+    for index, (dag, tijd) in enumerate(zip(dagen, tijden)):
         if dag < start:
             continue
         eerder = gedekt.get(dag, frozenset())
@@ -335,12 +337,25 @@ def _dagen(van: date, tot: date):
         dag += timedelta(days=1)
 
 
-def _tijd_van(verlof: dict) -> frozenset[int]:
-    """De minuten van de dag waarop dit verlof geldt."""
-    if verlof.get("gedeeltelijk") and verlof.get("van_minuten") is not None:
-        van = int(verlof["van_minuten"])
-        tot = 23 * 60 + 59 if verlof.get("tot_minuten") is None else int(verlof["tot_minuten"])
+def _heeft_kloktijd(verlof: dict) -> bool:
+    return bool(verlof.get("gedeeltelijk")) and verlof.get("van_minuten") is not None
+
+
+def _tijd_op(verlof: dict, dag: date) -> frozenset[int]:
+    """De minuten van deze dag waarop het verlof geldt."""
+    if not _heeft_kloktijd(verlof):
+        return _HELE_DAG
+    eerste, laatste = _reeks(verlof)
+    van = int(verlof["van_minuten"])
+    tot = _LAATSTE_MINUUT if verlof.get("tot_minuten") is None else int(verlof["tot_minuten"])
+    if eerste == laatste:
         return _minuten_tussen(van, tot)
+    if dag == eerste:
+        return _minuten_tussen(van, 24 * 60)
+    # 23:59 is hoe MyManus het eind van de dag schrijft. Dan is ook de
+    # laatste dag heel.
+    if dag == laatste and tot < _LAATSTE_MINUUT:
+        return _minuten_tussen(0, tot)
     return _HELE_DAG
 
 

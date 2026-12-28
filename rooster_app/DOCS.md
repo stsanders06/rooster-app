@@ -114,8 +114,13 @@ patroon, dan maandag tot en met vrijdag een vijfde; het weekend niet.
 
 Een deel van de dag is het stuk van de dienst dat binnen de kloktijden
 valt, pauze naar rato. In een onbekende week is het de klokduur, niet
-meer dan de schatting van die dag. Kloktijden op een reeks gelden elke
-dag opnieuw.
+meer dan de schatting van die dag.
+
+Verlof met kloktijden over meer dagen is één doorlopende periode. De
+eerste dag telt vanaf de begintijd, de laatste dag tot de eindtijd, en de
+dagen ertussen zijn hele verlofdagen. Verlof van 10 oktober 18:00 tot
+12 oktober 12:00 met diensten van 09:00 tot 18:00 kost dus niets op de
+10e, de hele dienst op de 11e en het stuk van 09:00 tot 12:00 op de 12e.
 
 Overlappen twee verlofregels, dan telt die tijd één keer. Goedgekeurd
 verlof gaat voor een aanvraag, en daarna gaan uren uit MyManus voor onze

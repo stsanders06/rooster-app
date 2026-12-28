@@ -17,6 +17,10 @@
 - Overlapt verlof, dan telt die tijd op het tabblad Verlof één keer. Twee
   losse stukken verlof op één dag blijven allebei staan. Goedgekeurd
   verlof gaat voor een aanvraag over dezelfde dagen.
+- Verlof met kloktijden over meer dagen telt als één periode: vanaf de
+  begintijd op de eerste dag tot de eindtijd op de laatste. De dagen
+  ertussen zijn hele verlofdagen. Eerst golden de kloktijden elke dag
+  opnieuw.
 - Bij het verlof staat nu waar de uren vandaan komen: uit MyManus, uit het
   rooster, geschat of deels geschat. Uren van een dienst heetten eerst ook
   geschat.

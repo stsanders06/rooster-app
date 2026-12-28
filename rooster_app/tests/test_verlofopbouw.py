@@ -473,6 +473,90 @@ def test_deel_van_de_dag_is_het_overlappende_stuk_van_de_dienst():
     assert kaal.opgenomen == rond_uren(Decimal(359) / Decimal(60))
 
 
+def _reeks_met_tijd(van, tot, van_minuten, tot_minuten, **extra):
+    return _vrij(van, tot, gedeeltelijk=True, van_minuten=van_minuten, tot_minuten=tot_minuten, **extra)
+
+
+def _dagdiensten(*dagen):
+    """09:00 tot 18:00 met een uur pauze: acht uur."""
+    return [_dienst(dag, 9 * 60, 18 * 60, 480) for dag in dagen]
+
+
+ZATERDAG, ZONDAG, MAANDAG = date(2026, 10, 10), date(2026, 10, 11), date(2026, 10, 12)
+
+
+def test_verlof_met_kloktijden_over_dagen_is_een_doorlopende_periode():
+    diensten = _dagdiensten(ZATERDAG, ZONDAG, MAANDAG)
+    # Maandag van 9 tot 12 is drie van de negen klokuren.
+    ochtend = Decimal(8) * 3 / Decimal(9)
+
+    # Zaterdag om 18:00 is de dienst al klaar; zondag is een hele dag.
+    vanaf_avond = _stand(MAANDAG, [_reeks_met_tijd(ZATERDAG, MAANDAG, 18 * 60, 12 * 60)], diensten)
+    assert vanaf_avond.opgenomen == rond_uren(8 + ochtend)
+    assert vanaf_avond.regels[0].herkomst == "uit het rooster"
+
+    # Vanaf 00:00 is ook de zaterdag heel.
+    vanaf_begin = _stand(MAANDAG, [_reeks_met_tijd(ZATERDAG, MAANDAG, 0, 12 * 60)], diensten)
+    assert vanaf_begin.opgenomen == rond_uren(16 + ochtend)
+
+    # Een eindtijd later dan de begintijd is geen venster dat elke dag terugkomt.
+    overdag = _stand(MAANDAG, [_reeks_met_tijd(ZATERDAG, MAANDAG, 12 * 60, 15 * 60)], diensten)
+    assert overdag.opgenomen == rond_uren(Decimal(8) * 6 / 9 + 8 + Decimal(8) * 6 / 9)
+
+
+def test_periode_van_twee_dagen_heeft_geen_hele_dag_ertussen():
+    diensten = _dagdiensten(ZONDAG, MAANDAG)
+    stand = _stand(MAANDAG, [_reeks_met_tijd(ZONDAG, MAANDAG, 15 * 60, 12 * 60)], diensten)
+    assert stand.opgenomen == rond_uren(Decimal(8) * 3 / 9 + Decimal(8) * 3 / 9)
+
+
+def test_eind_van_de_periode_op_middernacht():
+    # Een dienst tot 24:00, zodat ook de laatste minuut van de dag telt.
+    diensten = [_dienst(dag, 16 * 60, 24 * 60, 480) for dag in (ZONDAG, MAANDAG)]
+    for eind in (None, 23 * 60 + 59):
+        hele_laatste_dag = _stand(MAANDAG, [_reeks_met_tijd(ZONDAG, MAANDAG, 20 * 60, eind)], diensten)
+        assert hele_laatste_dag.opgenomen == Decimal("12.00")
+    # Tot 00:00 op maandag: van die dag is niets verlof.
+    tot_middernacht = _stand(MAANDAG, [_reeks_met_tijd(ZONDAG, MAANDAG, 20 * 60, 0)], diensten)
+    assert tot_middernacht.opgenomen == Decimal("4.00")
+
+
+def test_periode_met_kloktijden_telt_tot_de_peildatum():
+    diensten = _dagdiensten(ZATERDAG, ZONDAG, MAANDAG)
+    stand = _stand(ZONDAG, [_reeks_met_tijd(ZATERDAG, MAANDAG, 18 * 60, 12 * 60)], diensten)
+    assert stand.opgenomen == Decimal("8.00")
+    assert stand.later == rond_uren(Decimal(8) * 3 / 9)
+
+
+def test_periode_met_kloktijden_zonder_rooster_schat_per_dag():
+    # Dinsdag vanaf 20:00 vier uur, woensdag een contractdag van zes, donderdag tot 05:00.
+    dinsdag, donderdag = date(2026, 11, 3), date(2026, 11, 5)
+    stand = _stand(donderdag, [_reeks_met_tijd(dinsdag, donderdag, 20 * 60, 5 * 60)])
+    assert stand.opgenomen == Decimal("15.00")
+    assert stand.regels[0].herkomst == "geschat"
+
+
+def test_mymanus_uren_winnen_van_een_periode_met_kloktijden():
+    diensten = _dagdiensten(ZATERDAG, ZONDAG, MAANDAG)
+    verlof = _reeks_met_tijd(ZATERDAG, MAANDAG, 18 * 60, 12 * 60, minuten=600)
+    assert _stand(MAANDAG, [verlof], diensten).opgenomen == Decimal("10.00")
+    assert _stand(MAANDAG, [verlof], diensten).regels[0].herkomst == "uit MyManus"
+    # Zondag weegt acht uur en de maandagochtend acht derde: drie kwart op zondag.
+    assert _stand(ZONDAG, [verlof], diensten).opgenomen == Decimal("7.50")
+
+
+def test_hele_dagen_binnen_een_periode_met_kloktijden_horen_niet_bij_het_patroon():
+    # Woensdag is de enige hele dag; de dienst daar zegt niets over gewone weken.
+    dinsdag, woensdag, donderdag = date(2026, 11, 3), date(2026, 11, 4), date(2026, 11, 5)
+    diensten = _dagdiensten(dinsdag, woensdag, donderdag)
+    verlof = _reeks_met_tijd(dinsdag, donderdag, 15 * 60, 12 * 60)
+    week = _vrij(date(2026, 11, 9), date(2026, 11, 15))
+    stand = _stand(date(2026, 11, 15), [verlof, week], diensten)
+    assert stand.regels[1].uren == Decimal("30.00")
+    los = _stand(date(2026, 11, 11), [verlof, _vrij(date(2026, 11, 11))], diensten)
+    assert [regel.van for regel in los.regels] == [dinsdag]
+
+
 def test_mymanus_uren_gaan_voor_ook_als_het_rooster_bekend_is():
     dag = date(2026, 11, 6)
     stand = _stand(
