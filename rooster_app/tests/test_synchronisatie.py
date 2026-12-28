@@ -1022,7 +1022,7 @@ def test_verlof_tot_een_kloktijd_en_een_reeks_met_twee_tijden():
     }])[0]
     assert reeks["van"] == date(2026, 10, 10)
     assert reeks["tot"] == date(2026, 10, 12)
-    assert titel_verlof(reeks) == "Vrij 09:00-17:00"
+    assert titel_verlof(reeks) == "Vrij van 10 okt 09:00 tot 12 okt 17:00"
 
 
 def test_hele_dag_blijft_een_hele_dag_zonder_kloktijd():

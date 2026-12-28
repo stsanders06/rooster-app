@@ -711,3 +711,36 @@ def test_uu_mm_laat_halve_minuten_vallen_zoals_mymanus():
     assert _uu_mm(Decimal("18.75")) == "18:45"
     assert _uu_mm(Decimal("0.5")) == "0:30"
     assert _uu_mm(0) == "0:00"
+
+
+def test_verloftab_noemt_de_dagen_bij_verlof_met_tijden_over_meer_dagen(client):
+    from datetime import date
+
+    from agenda import uid_dienst
+
+    dagen = [date(2026, 11, dag) for dag in (9, 10, 11)]
+    opslag.bewaar_diensten([
+        {
+            "datum": dag,
+            "start_minuten": 9 * 60,
+            "eind_minuten": 18 * 60,
+            "pauze_minuten": 0,
+            "totaal_minuten": 9 * 60,
+            "winkel": "Bouwmarkt Voorbeeld",
+            "pauzes": [],
+            "uniek": uid_dienst(dag),
+        }
+        for dag in dagen
+    ])
+    opslag.vervang_verlof_van_jaren([2026], [{
+        "van": dagen[0],
+        "tot": dagen[2],
+        "code": "V",
+        "gedeeltelijk": True,
+        "van_minuten": 18 * 60,
+        "tot_minuten": 12 * 60,
+        "uniek": "verlof-id-7@rooster-app",
+    }])
+    html = client.get("/verlof?op=2026-11-30", headers=INGRESS).get_data(as_text=True)
+    assert "Vrij van 9 nov 18:00 tot 11 nov 12:00" in html
+    assert "18:00-12:00" not in html
