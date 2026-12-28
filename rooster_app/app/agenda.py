@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
-from datums import feestdagen, minuten_naar_klok
+from datums import MAANDNAMEN, feestdagen, minuten_naar_klok
 
 # Dezelfde slotregel als de afspraken die er al stonden. Eigen afspraken
 # herkennen we aan de UID en aan X-ROOSTER-APP, niet aan deze tekst.
@@ -67,21 +67,37 @@ def uid_verlof(van: date, tot: date, code: str, bron_id: str | None = None) -> s
     return f"verlof-{van.isoformat()}-{tot.isoformat()}-{(code or 'v').lower()}@rooster-app"
 
 
+def _dag_kort(dag: date) -> str:
+    return f"{dag.day} {MAANDNAMEN[dag.month][:3]}"
+
+
 def titel_verlof(verlof: dict) -> str:
-    """Vrij, of vrij vanaf/tot/van-tot als het maar een deel van de dag is."""
+    """Vrij, of vrij vanaf/tot/van-tot als het maar een deel van de dag is.
+
+    Over meer dagen staat de datum bij de tijd. `Vrij 18:00-12:00` leest
+    anders als iets wat elke dag opnieuw geldt.
+    """
     if verlof.get("gedeeltelijk"):
         start = verlof.get("van_minuten")
         eind = verlof.get("tot_minuten")
         start_heel = start in (None, 0)
         eind_heel = eind in (None, EINDE_VAN_DE_DAG)
+        meer_dagen = verlof["van"] != verlof["tot"]
+        van = "" if start_heel else minuten_naar_klok(int(start))
+        tot = "" if eind_heel else minuten_naar_klok(int(eind))
+        if meer_dagen:
+            van = van and f"{_dag_kort(verlof['van'])} {van}"
+            tot = tot and f"{_dag_kort(verlof['tot'])} {tot}"
         if start_heel and eind_heel:
             kern = "Vrij"
         elif start_heel:
-            kern = f"Vrij tot {minuten_naar_klok(int(eind))}"
+            kern = f"Vrij tot {tot}"
         elif eind_heel:
-            kern = f"Vrij vanaf {minuten_naar_klok(int(start))}"
+            kern = f"Vrij vanaf {van}"
+        elif meer_dagen:
+            kern = f"Vrij van {van} tot {tot}"
         else:
-            kern = f"Vrij {minuten_naar_klok(int(start))}-{minuten_naar_klok(int(eind))}"
+            kern = f"Vrij {van}-{tot}"
     else:
         kern = "Vrij"
     if verlof.get("aangevraagd"):
@@ -173,10 +189,14 @@ _DAG = 24 * 60
 
 
 def _abs_eind(start: int, eind: int) -> int:
-    """Einde op een doorlopende as. 22:00–06:00 loopt tot 30:00."""
+    """Einde op een doorlopende as. 22:00–06:00 loopt tot 30:00.
+
+    Hetzelfde begin en einde is geen etmaal maar niets, zoals ook het
+    verlofsaldo het telt.
+    """
     start = int(start)
     eind = int(eind)
-    if eind <= start:
+    if eind < start:
         return eind + _DAG
     return eind
 
@@ -206,6 +226,11 @@ def _verlof_periode(verlof: dict) -> tuple[int, int]:
     if verlof["van"] == verlof["tot"]:
         eind = _abs_eind(start, eind)
     return _as(verlof["van"], start), _as(verlof["tot"], eind)
+
+
+def _heeft_duur(verlof: dict) -> bool:
+    begin, eind = _verlof_periode(verlof)
+    return eind > begin
 
 
 def _bij_nachtdienst(verlof: dict, diensten: list[dict]) -> dict:
@@ -245,11 +270,11 @@ def _verlof_delen(verlof: dict) -> list[dict]:
     """
     if verlof_is_hele_dag(verlof):
         return [verlof]
+    if verlof["van"] == verlof["tot"]:
+        return [verlof]
     begin, eind = _verlof_periode(verlof)
     eerste, start = divmod(begin, _DAG)
     laatste, rest = divmod(eind, _DAG)
-    if verlof["van"] == verlof["tot"] and (start or eind - begin != _DAG):
-        return [verlof]
 
     def klok(dag: int, van_minuten: int, tot_minuten: int) -> dict:
         datum = date.fromordinal(dag)
@@ -261,7 +286,9 @@ def _verlof_delen(verlof: dict) -> list[dict]:
     delen = []
     heel_van = eerste
     if start:
-        delen.append(("begin", klok(eerste, start, EINDE_VAN_DE_DAG)))
+        # 24:00 en niet 23:59: het verlof loopt door, dus er hoort geen
+        # minuut tussen dit deel en het volgende te zitten.
+        delen.append(("begin", klok(eerste, start, _DAG)))
         heel_van += 1
     if heel_van < laatste:
         delen.append(("heel", {
@@ -372,8 +399,15 @@ def rooster_voor_agenda(
     doorlopende periode en knipt de dienst in het stuk dat je nog werkt.
     Zonder overlap blijft de dienst zoals hij was: een verlof naast een
     vrije avond is geen extra werk. Een open aanvraag laat de dienst staan.
+    Verlof zonder duur, zoals 09:00–09:00 op één dag, komt er niet in: het
+    zegt niet hoe lang je weg bent, en een dienst weghalen op een gok is
+    erger dan hem laten staan.
     """
-    verloven = [_bij_nachtdienst(verlof, diensten) for verlof in verloven]
+    verloven = [
+        _bij_nachtdienst(verlof, diensten)
+        for verlof in verloven
+        if _heeft_duur(verlof)
+    ]
     goedgekeurd = [verlof for verlof in verloven if not verlof.get("aangevraagd")]
     deeltijd = [_verlof_periode(v) for v in goedgekeurd if not verlof_is_hele_dag(v)]
     vrije_delen = [deel for verlof in goedgekeurd for deel in _verlof_delen(verlof)]
@@ -571,7 +605,7 @@ def _einde(datum: date, start: int, eind: int) -> tuple[date, int]:
     if eind >= 24 * 60:
         dagen, rest = divmod(int(eind), 24 * 60)
         return datum + timedelta(days=dagen), rest
-    if eind <= start:
+    if eind < start:
         return datum + timedelta(days=1), eind
     return datum, eind
 

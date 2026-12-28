@@ -123,6 +123,7 @@ eerste dag telt vanaf de begintijd, de laatste dag tot de eindtijd, en de
 dagen ertussen zijn hele verlofdagen. Verlof van 10 oktober 18:00 tot
 12 oktober 12:00 met diensten van 09:00 tot 18:00 kost dus niets op de
 10e, de hele dienst op de 11e en het stuk van 09:00 tot 12:00 op de 12e.
+De titel noemt de dag bij de tijd: `Vrij van 10 okt 18:00 tot 12 okt 12:00`.
 
 Overlappen twee verlofregels, dan telt die tijd één keer. Goedgekeurd
 verlof gaat voor een aanvraag, en daarna gaan uren uit MyManus voor onze
@@ -340,8 +341,11 @@ weg in de agenda-app.
    werkafspraak bij. Verlof met een tijd over meer dagen is één doorlopende
    periode, van de begindatum met begintijd tot de einddatum met eindtijd.
    De dagen ertussen zijn hele vrije dagen; de eerste en de laatste dag
-   hebben een verlofafspraak met een tijd. Loopt verlof door tot het eind
-   van de dag, dan is die eindtijd 23:59. Verlof van 02:00 tot 04:00 op de
+   hebben een verlofafspraak met een tijd. Die van de eerste dag loopt tot
+   middernacht en heet `00:00 - verlof`. Verlof op één dag tot het eind van
+   de dag houdt de eindtijd van MyManus, 23:59. Is de begin- en eindtijd op
+   één dag hetzelfde, dan heeft het verlof geen duur: het komt niet in de
+   agenda en de dienst blijft staan. Verlof van 02:00 tot 04:00 op de
    begindatum van een nachtdienst telt voor het stuk na middernacht, tenzij
    het op die datum zelf al een dienst raakt. In de notitie van het verlof staan je eigen tekst,
    de memo en de soort, en onderaan `[AUTO-ADDED]`. Een aanvraag die nog

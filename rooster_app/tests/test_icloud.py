@@ -1608,7 +1608,7 @@ def test_doorlopend_verlof_van_een_vorige_sync_wordt_zonder_dubbel_opgedeeld():
     assert (verslag["aangemaakt"], verslag["bijgewerkt"], verslag["verwijderd"]) == (4, 1, 0)
     assert _titels(nep) == [
         ("20261010T090000", "20261010T180000", "18:00 - Bouwmarkt Voorbeeld"),
-        ("20261010T180000", "20261010T235900", "23:59 - verlof"),
+        ("20261010T180000", "20261011T000000", "00:00 - verlof"),
         ("20261011", "20261012", "Verlof - Bouwmarkt Voorbeeld"),
         ("20261012T000000", "20261012T120000", "12:00 - verlof"),
         ("20261012T120000", "20261012T180000", "18:00 - Bouwmarkt Voorbeeld"),

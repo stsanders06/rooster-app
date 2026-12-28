@@ -18,7 +18,12 @@
 - Verlof met een tijd over meer dagen is één doorlopende periode. Van
   zaterdag 18:00 tot maandag 12:00 is zondag een hele vrije dag, en begint
   je werk maandag om 12:00. De eerste en de laatste dag krijgen een eigen
-  verlofafspraak met een tijd.
+  verlofafspraak met een tijd. Die van de eerste dag loopt tot middernacht.
+- Op het tabblad Verlof en het maandscherm staat bij zulk verlof nu de dag
+  bij de tijd: `Vrij van 10 okt 18:00 tot 12 okt 12:00` in plaats van
+  `Vrij 18:00-12:00`. Verlof op één dag houdt zijn titel.
+- Verlof met dezelfde begin- en eindtijd op één dag heeft geen duur. Het
+  komt niet in de agenda en je dienst blijft staan.
 - Verlof tijdens een nachtdienst knipt ook het stuk na middernacht.
   Verlof dat over middernacht loopt, eindigt nu de volgende dag. Eerst
   lag het einde vóór het begin.

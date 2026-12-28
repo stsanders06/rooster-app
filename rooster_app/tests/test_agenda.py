@@ -413,7 +413,7 @@ def test_verlof_over_meer_dagen_is_een_doorlopende_periode():
     items = rooster_voor_agenda(_drie_diensten(), [_meerdaags()], "Bouwmarkt Voorbeeld")
     assert _regels(items) == [
         ("18:00 - Bouwmarkt Voorbeeld", "20261010T090000", "20261010T180000"),
-        ("23:59 - verlof", "20261010T180000", "20261010T235900"),
+        ("00:00 - verlof", "20261010T180000", "20261011T000000"),
         ("Verlof - Bouwmarkt Voorbeeld", "20261011", "20261012"),
         ("12:00 - verlof", "20261012T000000", "20261012T120000"),
         ("18:00 - Bouwmarkt Voorbeeld", "20261012T120000", "20261012T180000"),
@@ -437,7 +437,7 @@ def test_verlof_vanaf_de_middag_tot_en_met_een_hele_laatste_dag():
     items = rooster_voor_agenda(_drie_diensten(), [verlof], "Bouwmarkt Voorbeeld")
     assert _regels(items) == [
         ("13:00 - Bouwmarkt Voorbeeld", "20261010T090000", "20261010T130000"),
-        ("23:59 - verlof", "20261010T130000", "20261010T235900"),
+        ("00:00 - verlof", "20261010T130000", "20261011T000000"),
         ("Verlof - Bouwmarkt Voorbeeld", "20261011", "20261013"),
     ]
 
@@ -523,7 +523,7 @@ def test_open_deeltijdaanvraag_knipt_de_dienst_niet():
     assert [item for soort, item in items if soort == "dienst"] == _drie_diensten()
     titels = [titel_verlof_agenda(item) for soort, item in items if soort == "verlof"]
     assert titels == [
-        "(aangevraagd) 23:59 - verlof",
+        "(aangevraagd) 00:00 - verlof",
         "(aangevraagd) Verlof - Bouwmarkt Voorbeeld",
         "(aangevraagd) 12:00 - verlof",
     ]
@@ -555,3 +555,49 @@ def test_verlof_tot_het_einde_van_de_dag_laat_geen_minuut_werk_over():
     dienst = _dienst(start_minuten=16 * 60, eind_minuten=24 * 60)
     verlof = _verlof_dag(gedeeltelijk=True, van_minuten=16 * 60, tot_minuten=23 * 60 + 59)
     assert [soort for soort, _item in rooster_voor_agenda([dienst], [verlof])] == ["verlof"]
+
+
+def test_titel_van_verlof_over_meer_dagen_noemt_de_dag_bij_de_tijd():
+    assert titel_verlof(_meerdaags()) == "Vrij van 10 okt 18:00 tot 12 okt 12:00"
+    assert titel_verlof(_meerdaags(van_minuten=0)) == "Vrij tot 12 okt 12:00"
+    assert titel_verlof(_meerdaags(tot_minuten=23 * 60 + 59)) == "Vrij vanaf 10 okt 18:00"
+    assert titel_verlof(_meerdaags(van_minuten=0, tot_minuten=23 * 60 + 59)) == "Vrij"
+    assert titel_verlof(_meerdaags(aangevraagd=True)) == (
+        "(aangevraagd) Vrij van 10 okt 18:00 tot 12 okt 12:00"
+    )
+
+
+def test_titel_van_verlof_op_een_dag_blijft_zonder_datum():
+    def titel(van, tot):
+        return titel_verlof(_verlof_dag(gedeeltelijk=True, van_minuten=van, tot_minuten=tot))
+
+    assert titel(18 * 60, 23 * 60 + 59) == "Vrij vanaf 18:00"
+    assert titel(0, 18 * 60) == "Vrij tot 18:00"
+    assert titel(13 * 60, 18 * 60) == "Vrij 13:00-18:00"
+
+
+def test_verlof_met_hetzelfde_begin_en_einde_heeft_geen_duur():
+    # Het verlofsaldo telt dit als nul. De agenda verzint er geen etmaal van
+    # en haalt de dienst niet weg.
+    for minuut in (0, 9 * 60, 13 * 60):
+        for aangevraagd in (False, True):
+            verlof = _verlof_dag(
+                gedeeltelijk=True, van_minuten=minuut, tot_minuten=minuut, aangevraagd=aangevraagd
+            )
+            assert rooster_voor_agenda([_dienst()], [verlof]) == [("dienst", _dienst())]
+            assert rooster_voor_agenda([], [verlof]) == []
+
+
+def test_zelfde_tijd_op_verschillende_dagen_is_wel_een_periode():
+    verlof = _meerdaags(tot=date(2026, 10, 11), van_minuten=13 * 60, tot_minuten=13 * 60)
+    assert _regels(rooster_voor_agenda(_drie_diensten()[:2], [verlof])) == [
+        ("13:00 - Bouwmarkt Voorbeeld", "20261010T090000", "20261010T130000"),
+        ("00:00 - verlof", "20261010T130000", "20261011T000000"),
+        ("13:00 - verlof", "20261011T000000", "20261011T130000"),
+        ("18:00 - Bouwmarkt Voorbeeld", "20261011T130000", "20261011T180000"),
+    ]
+
+
+def test_dienst_met_hetzelfde_begin_en_einde_wordt_geen_etmaal():
+    kern = kern_van_ics(_ics(_dienst(start_minuten=9 * 60, eind_minuten=9 * 60)))
+    assert (kern["start"], kern["einde"]) == ("20261010T090000", "20261010T090000")
