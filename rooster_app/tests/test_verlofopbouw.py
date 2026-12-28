@@ -525,7 +525,7 @@ def test_periode_met_kloktijden_telt_tot_de_peildatum():
     diensten = _dagdiensten(ZATERDAG, ZONDAG, MAANDAG)
     stand = _stand(ZONDAG, [_reeks_met_tijd(ZATERDAG, MAANDAG, 18 * 60, 12 * 60)], diensten)
     assert stand.opgenomen == Decimal("8.00")
-    assert stand.later == rond_uren(Decimal(8) * 3 / 9)
+    assert stand.goedgekeurd_later == rond_uren(Decimal(8) * 3 / 9)
 
 
 def test_periode_met_kloktijden_zonder_rooster_schat_per_dag():
@@ -550,11 +550,10 @@ def test_hele_dagen_binnen_een_periode_met_kloktijden_horen_niet_bij_het_patroon
     dinsdag, woensdag, donderdag = date(2026, 11, 3), date(2026, 11, 4), date(2026, 11, 5)
     diensten = _dagdiensten(dinsdag, woensdag, donderdag)
     verlof = _reeks_met_tijd(dinsdag, donderdag, 15 * 60, 12 * 60)
-    week = _vrij(date(2026, 11, 9), date(2026, 11, 15))
-    stand = _stand(date(2026, 11, 15), [verlof, week], diensten)
-    assert stand.regels[1].uren == Decimal("30.00")
-    los = _stand(date(2026, 11, 11), [verlof, _vrij(date(2026, 11, 11))], diensten)
-    assert [regel.van for regel in los.regels] == [dinsdag]
+    # De week erna is nog niet bekend: de dinsdag krijgt een schatting, de woensdag niet.
+    erna = [_vrij(date(2026, 11, 10)), _vrij(date(2026, 11, 11))]
+    stand = _stand(date(2026, 11, 15), [verlof, *erna], diensten)
+    assert [regel.van for regel in stand.regels] == [dinsdag, date(2026, 11, 10)]
 
 
 def test_mymanus_uren_gaan_voor_ook_als_het_rooster_bekend_is():
