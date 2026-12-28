@@ -95,11 +95,24 @@ min.
 Staan er uren op het verlof uit MyManus (`totalTime` of `hours`, in
 minuten, net als bij een dienst), dan gebruiken we die. Een totaal voor
 een reeks verdelen we over de dagen naar rato van de schatting hieronder.
-Ontbreken de uren, dan telt een hele dag de ingeroosterde uren. Zonder
-dienst telt maandag tot en met vrijdag een vijfde van de contracturen; het
-weekend niet. Een deel van de dag is het stuk van de dienst dat binnen de
-kloktijden valt, pauze naar rato. Zonder dienst is het de klokduur, niet
-meer dan die vijfde. Kloktijden op een reeks gelden elke dag opnieuw.
+Ontbreken de uren, dan telt een hele dag de ingeroosterde uren.
+
+MyManus publiceert het rooster per week. Staat er in die week minstens
+één dienst, dan is het rooster bekend. Een dag zonder dienst is dan vrij
+en telt als nul, ook als het verlof maar een deel van de dag is. Zo
+krijgt een parttimer geen uren op dagen waarop niet gewerkt wordt.
+
+Een week zonder enige dienst kan nog niet gepubliceerd zijn. Die twee
+zien er hetzelfde uit als een week waarin de verlofdiensten van het
+rooster gingen, dus schatten we. Op een weekdag die buiten het verlof
+wél op het rooster staat, is dat het aandeel van de contracturen: bij
+vier gewone dagen een kwart, zodat een hele week ongeveer de weekuren
+is. Is er geen patroon, dan maandag tot en met vrijdag een vijfde; het
+weekend niet. Een deel van de dag is in een bekende week het stuk van
+de dienst dat binnen de kloktijden valt, pauze naar rato. Zonder dienst
+in zo'n week is het nul. In een onbekende week is het de klokduur, niet
+meer dan de schatting van die dag. Kloktijden op een reeks gelden elke
+dag opnieuw.
 
 De twee verlofgetallen op het maandscherm blijven het saldo dat MyManus
 zelf meestuurt. Dat is een ander getal en telt niet mee in dit saldo.

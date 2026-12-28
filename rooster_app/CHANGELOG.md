@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.11.0
+
+- Opgenomen verlof op het tabblad Verlof volgt het rooster. Staat het
+  rooster van die week er al, dan tellen alleen de diensten die op de
+  verlofdagen stonden. Een dag zonder dienst is vrij, ook bij verlof
+  vanaf een kloktijd. Een parttimer krijgt daardoor geen extra uren op
+  dagen waarop niet gewerkt wordt.
+- Is het rooster van een latere week nog niet te zien, dan blijft er een
+  schatting. Een hele week vrij komt dan ongeveer op de contracturen.
+  Een week zonder enige dienst telt als nog niet bekend: anders zou
+  verlof op nul uitkomen als de diensten van het rooster gingen.
+- Staan er uren op het verlof uit MyManus, dan blijven die gelden. De
+  opbouw van het saldo verandert niet. Het loon en het urensaldo ook niet.
+
 ## 1.10.0
 
 - Bij vast maandloon is het loon van de maand alleen het vaste bedrag.
