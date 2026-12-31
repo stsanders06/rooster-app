@@ -1299,3 +1299,56 @@ def test_bestaande_database_houdt_zijn_weken_bekend_zonder_vernieuwen():
     opslag.bewaar_diensten([_dienst_op(date(2027, 1, 12))])
     opslag.init_db()
     assert date(2027, 1, 11) not in opslag.bekende_roosterweken()
+
+
+class _VerlofFout(Nep):
+    """Alleen de gekozen verloflijst van 2026 geeft een storing."""
+
+    def __init__(self, stuk):
+        super().__init__()
+        self.stuk = stuk
+
+    def _antwoord(self, pad):
+        if pad.endswith(f"/{self.stuk}/2026"):
+            raise ManusFout("MyManus antwoordde met een fout (500).", 500)
+        if "/vacation/" in pad or "/vacationrequest/" in pad:
+            return []
+        return super()._antwoord(pad)
+
+
+@pytest.mark.parametrize("stuk", ["vacation", "vacationrequest"])
+def test_storing_in_een_verloflijst_wist_het_bewaarde_verlof_niet(monkeypatch, stuk):
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+    opslag.vervang_verlof_van_jaren([2026], [
+        {"van": date(2026, 12, 21), "tot": date(2026, 12, 24), "uniek": "verlof-id-bewaard"},
+    ])
+    verslag = synchroniseer(_VerlofFout(stuk), opslag, date(2026, 10, 10), pauze=0, weken=[(2026, 41)])
+    assert [verlof["uniek"] for verlof in opslag.alle_verlof()] == ["verlof-id-bewaard"]
+    assert any("2026" in regel and "niet opgehaald" in regel for regel in verslag["waarschuwingen"])
+
+
+def test_twee_lege_verloflijsten_halen_ingetrokken_verlof_wel_weg(monkeypatch):
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+    opslag.vervang_verlof_van_jaren([2026], [
+        {"van": date(2026, 12, 21), "tot": date(2026, 12, 24), "uniek": "verlof-id-ingetrokken"},
+    ])
+    synchroniseer(_VerlofFout("geen"), opslag, date(2026, 10, 10), pauze=0, weken=[(2026, 41)])
+    assert opslag.alle_verlof() == []
+
+
+def test_storing_in_de_huidige_week_is_geen_ongepubliceerd_rooster(monkeypatch):
+    """10 oktober 2026 valt in week 41. Die week hoort er gewoon te zijn."""
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+    nep = _WeekFout({(2026, 41): ManusFout("MyManus antwoordde met een fout (500).", 500)})
+    verslag = synchroniseer(nep, opslag, date(2026, 10, 10), pauze=0, weken=[(2026, 40), (2026, 41)])
+    assert verslag["waarschuwingen"] == [
+        "Week 41 van 2026 niet opgehaald: MyManus antwoordde met een fout (500)."
+    ]
+
+
+def test_storing_in_een_latere_week_die_er_al_was_geeft_een_melding(monkeypatch):
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+    opslag.vervang_week(date(2026, 11, 9), date(2026, 11, 15), [_dienst_op(date(2026, 11, 10))])
+    nep = _WeekFout({(2026, 46): ManusFout("MyManus antwoordde met een fout (500).", 500)})
+    verslag = synchroniseer(nep, opslag, date(2026, 10, 10), pauze=0, weken=[(2026, 45), (2026, 46)])
+    assert [regel[:7] for regel in verslag["waarschuwingen"]] == ["Week 46"]

@@ -51,7 +51,8 @@ Eens per paar uur, en als je op **Vernieuwen** tikt:
 - het rooster van ongeveer twee maanden terug tot vijf weken vooruit.
   Een week die MyManus nog niet gepubliceerd heeft, telt als leeg en geeft
   geen melding. Lukt een week niet terwijl een latere week wél binnenkomt,
-  dan staat de reden in de balk.
+  dan staat de reden in de balk. Dat geldt ook voor de huidige week en voor
+  een latere week die al eerder binnen was: dan kijk je naar een oud rooster.
 - afgesloten periodes van dit jaar en vorig jaar (uren, toeslag, plus/min).
   Een periode die al is opgeslagen blijft staan en wordt niet opnieuw
   opgehaald; de nieuwste wel, voor het geval die net is afgesloten.
@@ -204,8 +205,9 @@ blijven in de gegevensmap staan, dus een eerder jaar blijft zichtbaar.
 Bruto en netto zijn een schatting. De loonheffing op gewoon loon is de
 witte maandtabel van de Belastingdienst, mét loonheffingskorting, in
 stappen van € 4,50. Voor een jaar waarvoor de app nog geen tabel heeft,
-gebruikt hij de laatste die hij kent en zegt het scherm "tabellen van" dat
-jaar. Het netto heet een schatting omdat het uurloon, de uren en de
+gebruikt hij de dichtstbijzijnde die hij kent en zegt het scherm "tabellen
+van" dat jaar. De tabellen van 2026 en 2027 zitten erin. De franchise en het
+maximumloon van het pensioen zijn die van 2026. Het netto heet een schatting omdat het uurloon, de uren en de
 premies een benadering van de strook zijn. De heffing zelf is de tabel.
 
 ### Wat een maand laat zien
@@ -224,7 +226,10 @@ De meegeleverde perioden, die je zelf aanpast:
   24 dagen, 182,4 uur op een fulltimejaar van 1976 uur.
 - **Parttime verkoopmedewerker**, vanaf 1 oktober 2026. 30 uur per week, vast
   maandloon (130 uur × uurloon). Verlof wordt gewoon doorbetaald. Plus- en
-  minuren gaan naar het saldo, niet naar de strook van die maand. 8%
+  minuren gaan naar het saldo, niet naar de strook van die maand. Gaat een
+  contract midden in de maand in of uit, dan telt het naar rato van de
+  dagen. Een afgesloten maand met twee contracten blijft één maandloon op
+  het contract van het einde: MyManus splitst die uren niet. 8%
   vakantiegeld bouwt op. Dat staat als reservering op het scherm en telt
   niet mee in het netto. Je ziet wat er nog openstaat tot de mei waarin
   het vrijkomt.

@@ -324,7 +324,7 @@ def test_onbekend_jaar_noemt_de_gebruikte_tabellen(client):
     opslag.vervang_perioden([rij])
     for periode_id, naam, van, tot in (
         (1, "oktober 2026", date(2026, 10, 1), date(2026, 10, 31)),
-        (2, "mei 2027", date(2027, 5, 1), date(2027, 5, 31)),
+        (2, "mei 2028", date(2028, 5, 1), date(2028, 5, 31)),
     ):
         opslag.bewaar_samenvatting({
             "periode_id": periode_id,
@@ -338,8 +338,8 @@ def test_onbekend_jaar_noemt_de_gebruikte_tabellen(client):
             "verlof_minuten": 0,
             "toeslagen": 0,
         })
-    html = client.get("/?maand=2027-05", headers=INGRESS).get_data(as_text=True)
-    assert "tabellen van 2026" in html
+    html = client.get("/?maand=2028-05", headers=INGRESS).get_data(as_text=True)
+    assert "tabellen van 2027" in html
     assert "Twee maanden in één uitbetaling" not in html
     assert "Uitbetaald in" not in html
     assert "niet meegeteld in het netto" in html

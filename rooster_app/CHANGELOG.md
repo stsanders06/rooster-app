@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.13.0
+
+- Vanaf januari 2027 rekent de app met de loonheffingstabellen van 2027.
+  De pensioenbedragen zijn nog die van 2026.
+- Bij een storing in het verlofboek of de verlofaanvragen van MyManus blijft
+  je verlof staan zoals het was. Eerst kon het verdwijnen, ook uit de
+  agenda.
+- Begint of stopt een contract midden in de maand, dan telt het maandloon
+  naar rato van de dagen. Eerst telde een contractwissel als twee volle
+  maandlonen.
+- Het opgebouwde vakantiegeld is in elke maand die je bekijkt hetzelfde
+  bedrag. Een maand zonder rooster telde eerst mee zodra je hem opende.
+- Kan de huidige week niet worden opgehaald, of een latere week die er al
+  stond, dan krijg je daar een melding van.
+- Een onmogelijk jaar in het adres geeft geen foutpagina meer.
+
 ## 1.12.0
 
 - Een hele dag verlof staat in de agenda als dag zonder tijd, met de titel

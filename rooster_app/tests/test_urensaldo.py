@@ -618,3 +618,54 @@ def test_saldo_geeft_geen_toeslag_op_een_afwezige_zondag():
     assert oktober.gewerkt == Decimal("8.00")
     assert oktober.toeslag_uren == Decimal("0")
     assert oktober.plusmin == Decimal("-122.00")
+
+
+def _maandscherm(perioden, diensten, samenvattingen=None, maand=(2026, 10), vandaag=VANDAAG):
+    """bouw_maand leest rijen; hier geven we de perioden zelf mee."""
+    import overzicht
+
+    origineel = overzicht.perioden_uit_rijen
+    overzicht.perioden_uit_rijen = lambda rijen: rijen
+    try:
+        return overzicht.bouw_maand(*maand, diensten, [], perioden, samenvattingen or [], None, vandaag, 0)
+    finally:
+        overzicht.perioden_uit_rijen = origineel
+
+
+def test_contractwissel_midden_in_de_maand_is_geen_twee_volle_maandlonen():
+    perioden = [
+        _vast(date(2026, 10, 1), date(2026, 10, 15), uren="30"),
+        _vast(date(2026, 10, 16), uren="20", naam="Minder uren"),
+    ]
+    diensten = [_dienst(date(2026, 10, 5), 480, "a"), _dienst(date(2026, 10, 20), 480, "b")]
+    scherm = _maandscherm(perioden, diensten)
+    eerste, tweede = scherm["werk"]
+    # 130 × 15/31 en 86,67 × 16/31.
+    assert (eerste.contracturen, tweede.contracturen) == (Decimal("62.90"), Decimal("44.73"))
+    assert eerste.basis_bedrag == Decimal("943.50")
+    assert tweede.basis_bedrag == Decimal("670.95")
+    # Zelfde uitkomst als het saldo, op een cent afronding per contract na.
+    verschil = eerste.plusmin + tweede.plusmin - scherm["saldoregel"].cumulatief
+    assert abs(verschil) <= Decimal("0.01")
+
+
+def test_afgesloten_halve_maand_betaalt_alleen_de_dagen_van_het_contract():
+    samenvatting = {
+        "periode_id": 1, "naam": "oktober 2026",
+        "van": date(2026, 10, 1), "tot": date(2026, 10, 31),
+        "gerealiseerd_minuten": 60 * 60, "compensatie_minuten": 0,
+        "plusmin_minuten": None, "verlof_minuten": 0,
+    }
+    scherm = _maandscherm([_vast(date(2026, 10, 16))], [], [samenvatting])
+    assert scherm["werk"][0].contracturen == Decimal("67.10")
+
+
+def test_vakantiegeldreservering_hangt_niet_af_van_de_bekeken_maand():
+    perioden = [_vast(date(2026, 10, 1))]
+    diensten = [_dienst(date(2026, maand, 5), 480, str(maand)) for maand in (10, 11, 12)]
+    bedragen = {
+        _maandscherm(perioden, diensten, maand=maand, vandaag=date(2026, 12, 31))["vakantiegeld_open"]
+        for maand in ((2026, 10), (2026, 12), (2027, 1), (2027, 6))
+    }
+    # Drie maanden van 130 uur × 15, daarvan 8%.
+    assert bedragen == {Decimal("468.00")}

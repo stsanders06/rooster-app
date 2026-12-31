@@ -411,10 +411,15 @@ def delen_van_maand(
         periode = periode_op(perioden, anker) or periode_op(perioden, date(jaar, maand, 1))
         if periode is None:
             return []
-        if samenvatting.get("van") and samenvatting.get("tot"):
-            dagen = (samenvatting["tot"] - samenvatting["van"]).days + 1
-        else:
-            dagen = dagen_in_maand(jaar, maand)
+        # MyManus geeft één totaal voor de hele maand, zonder splitsing per
+        # contract. Alleen als er maar één contract was, is een halve maand
+        # ook echt een half maandloon. Bij twee contracten blijft het de maand.
+        geldend = [
+            gevonden for nummer in range(1, dagen_in_maand(jaar, maand) + 1)
+            if (gevonden := periode_op(perioden, date(jaar, maand, nummer))) is not None
+        ]
+        een_contract = bool(geldend) and all(gevonden is periode for gevonden in geldend)
+        dagen = len(geldend) if een_contract else dagen_in_maand(jaar, maand)
         # compensationGained is de toeslag zélf, in minuten, niet de uren
         # waarover hij berekend is. Bij 50% is 300 minuten de helft van 10 uur.
         percentage = periode.avond_percentage if periode.avond_percentage > 0 else Decimal(50)
@@ -565,7 +570,10 @@ def alle_delen(
                 samenvattingen,
                 perioden,
                 verloven,
-                lege_meenemen=(jaar, maand) == middelpunt,
+                # Ook een contractstuk zonder dienst bouwt vakantiegeld op.
+                # Alleen de maand op het scherm meenemen liet de reservering
+                # afhangen van welke maand je bekijkt.
+                lege_meenemen=True,
                 geboortedatum=geboortedatum,
                 loonschaal=loonschaal,
             )
@@ -625,6 +633,10 @@ def bouw_maand(
         loonschaal=loonschaal,
     )
     werk = [deel for deel in delen if (deel.werk_jaar, deel.werk_maand) == (jaar, maand)]
+    # De maand op het scherm telt alleen mee in de reservering als hij dat
+    # ook doet terwijl je een andere maand bekijkt.
+    bekend = _maanden(diensten, samenvattingen, set())
+    opbouwdelen = [deel for deel in delen if (deel.werk_jaar, deel.werk_maand) in bekend]
     badge, badge_klasse = _badge(werk)
     vorige = verschuif_maand(jaar, maand, -1)
     volgende = verschuif_maand(jaar, maand, 1)
@@ -678,7 +690,7 @@ def bouw_maand(
         "verlof_komt": vrije[:3],
         "verlof_nu": _verlof_uren("nu_minuten"),
         "verlof_einde": _verlof_uren("einde_minuten"),
-        "vakantiegeld_open": vakantiegeld_open(delen, vandaag),
+        "vakantiegeld_open": vakantiegeld_open(opbouwdelen, vandaag),
         "heeft_perioden": bool(perioden),
         "saldoregel": jaarsaldo(
             jaar,

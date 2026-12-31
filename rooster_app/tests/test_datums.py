@@ -109,3 +109,11 @@ def test_feestdagen_volgen_pasen_koningsdag_en_het_lustrum():
     assert date(2025, 5, 5) in feestdagen(2025)
     assert date(2030, 5, 5) in feestdagen(2030)
     assert date(2024, 5, 5) not in feestdagen(2024)
+
+
+def test_een_onmogelijk_jaar_in_het_adres_is_geen_maand():
+    from datums import parse_maand
+
+    assert parse_maand("0000-01") is None
+    assert parse_maand("9999-12") is None
+    assert parse_maand("2027-01") == (2027, 1)
