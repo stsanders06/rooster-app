@@ -12,6 +12,7 @@ from decimal import Decimal
 from datums import (
     dagen_in_maand,
     maand_uit_periodenaam,
+    maandag_van,
     maandnaam,
     minuten_naar_klok,
     verschuif_maand,
@@ -107,58 +108,16 @@ def dienst_telt_voor_overwerk(dienst: dict, verloven: list[dict] | None = None) 
     return not dienst_krijgt_geen_toeslag(dienst, verloven)
 
 
-def _dagen_met_dienst(diensten: list[dict]) -> set[date]:
-    return {dienst["datum"] for dienst in diensten}
+def _heel_en_goedgekeurd(verloven: list[dict]) -> list[dict]:
+    return [v for v in verloven if not v.get("gedeeltelijk") and not v.get("aangevraagd")]
 
 
-def _reeks_heeft_dienst(verlof: dict, bezet: set[date]) -> bool:
-    dag = verlof["van"]
-    while dag <= verlof["tot"]:
-        if dag in bezet:
-            return True
-        dag += timedelta(days=1)
-    return False
-
-
-def _gewone_weekdagen(diensten: list[dict], verloven: list[dict]) -> set[int]:
-    """Weekdagen waarop buiten het verlof een dienst staat.
-
-    Een parttimer werkt geen vijf dagen. Een lege dag in een verlof
-    zonder rooster telt alleen mee als die weekdag elders wél gewerkt
-    wordt. Is er geen rooster om dat van af te leiden, dan liever geen
-    uren verzinnen.
-    """
-    vrij = set()
-    for verlof in verloven:
-        if verlof.get("gedeeltelijk") or verlof.get("aangevraagd"):
-            continue
-        dag = verlof["van"]
-        while dag <= verlof["tot"]:
-            vrij.add(dag)
-            dag += timedelta(days=1)
-    return {dienst["datum"].weekday() for dienst in diensten if dienst["datum"] not in vrij}
-
-
-def _geboekte_uren(verlof: dict) -> Decimal | None:
-    minuten = verlof.get("uren_minuten")
-    if minuten in (None, ""):
-        return None
-    try:
-        totaal = Decimal(str(minuten)) / Decimal(60)
-    except (ArithmeticError, ValueError):
-        return None
-    if totaal < 0:
-        return None
-    return totaal
-
-
-def _dagen_van_reeks(verlof: dict) -> list[date]:
-    dagen = []
-    dag = verlof["van"]
-    while dag <= verlof["tot"]:
-        dagen.append(dag)
-        dag += timedelta(days=1)
-    return dagen
+def dienst_is_opgenomen_verlof(dienst: dict, verloven: list[dict]) -> bool:
+    """Een ingeroosterde dienst die als verlof is opgenomen. Ziek is geen verlof."""
+    tekst = _tekst_van_dienst(dienst)
+    if any(stuk in tekst for stuk in ("ziek", "sick")):
+        return False
+    return dienst_is_verlof(dienst) or _hele_verlofdag(verloven, dienst["datum"])
 
 
 def verlofuren_in_maand(
@@ -168,57 +127,37 @@ def verlofuren_in_maand(
     periode,
     diensten: list[dict] | None = None,
     alleen_dagen: set[date] | None = None,
+    bekende_weken: set[date] | None = None,
 ) -> Decimal:
-    """Verlof telt één keer.
+    """Verlof op dagen zonder dienst. Een dienst op een verlofdag telt al mee.
 
-    Staat er in de verlofreeks ook maar één dienst, dan zijn die diensten
-    de hele telling. Lege dagen in die reeks zijn dagen waarop niet
-    gewerkt wordt, geen extra uren. Alleen een reeks zonder enige dienst
-    krijgt een terugval: de geboekte uren als MyManus ze meestuurt,
-    anders een vijfde van de weekuren op een weekdag die buiten het
-    verlof wél op het rooster staat. Zonder zo'n roosterpatroon komen er
-    geen uren bij. Een deeltijdverlof en een open aanvraag tellen hier
-    niet als hele vrije dag.
+    Dezelfde telling als op het tabblad Verlof: in een week waarvan het
+    rooster er is, is een lege dag een vrije dag. In een week zonder rooster
+    schatten we, zodat een hele week vrij op de weekuren uitkomt. Anders
+    zou verlof minuren maken tot het rooster er is. Een deeltijdverlof en
+    een open aanvraag tellen hier niet als hele vrije dag.
     """
+    from dataclasses import replace
+
+    from verlofopbouw import roosterbeeld, uren_per_dag
+
     if periode.uren_per_week <= 0:
         return Decimal(0)
     diensten = diensten or []
-    bezet = _dagen_met_dienst(diensten)
-    gewone = _gewone_weekdagen(diensten, verloven)
-    eerste = date(jaar, maand, 1)
-    laatste = date(jaar, maand, dagen_in_maand(jaar, maand))
+    bezet = {dienst["datum"] for dienst in diensten}
+    if bekende_weken is None:
+        bekende_weken = {maandag_van(dag) for dag in bezet}
+    hele = _heel_en_goedgekeurd(verloven)
+    # Een reeks kan buiten dit contract doorlopen. Voor het verdelen van een
+    # MyManus-totaal tellen die dagen mee, in de uitkomst niet.
+    altijd = replace(periode, geldig_vanaf=date.min, geldig_tot=None)
     uren = Decimal(0)
-    # Een dag telt hoogstens één keer, ook als twee verlofrecords
-    # dezelfde dagen of een overlap hebben.
-    gezien: set[date] = set()
-    for verlof in verloven:
-        if verlof.get("gedeeltelijk") or verlof.get("aangevraagd"):
-            continue
-        if _reeks_heeft_dienst(verlof, bezet):
-            continue
-        dagen = [
-            dag for dag in _dagen_van_reeks(verlof)
-            if eerste <= dag <= laatste
-            and periode.dekt(dag)
-            and dag not in gezien
-            and (alleen_dagen is None or dag in alleen_dagen)
-        ]
-        if not dagen:
-            continue
-        geboekt = _geboekte_uren(verlof)
-        if geboekt is not None:
-            alle = _dagen_van_reeks(verlof)
-            if alle:
-                uren += geboekt * Decimal(len(dagen)) / Decimal(len(alle))
-            gezien.update(dagen)
-            continue
-        if not gewone:
-            continue
-        per_dag = periode.uren_per_week / Decimal(5)
-        for dag in dagen:
-            if dag.weekday() in gewone:
-                uren += per_dag
-                gezien.add(dag)
+    for per_dag in uren_per_dag(hele, [altijd], roosterbeeld(diensten, hele, bekende_weken)):
+        for dag, uren_dag in per_dag.items():
+            if (dag.year, dag.month) != (jaar, maand) or dag in bezet or not periode.dekt(dag):
+                continue
+            if alleen_dagen is None or dag in alleen_dagen:
+                uren += uren_dag
     return rond_uren(uren)
 
 
@@ -621,6 +560,7 @@ def bouw_maand(
     *,
     geboortedatum: date | None = None,
     loonschaal: str = "",
+    bekende_weken: set[date] | None = None,
 ) -> dict:
     perioden = perioden_uit_rijen(periode_rijen)
     delen = alle_delen(
@@ -675,6 +615,20 @@ def bouw_maand(
             return None
         return _minuten_naar_uren(saldo[sleutel])
 
+    saldo_jaar = jaarsaldo(
+        jaar,
+        perioden,
+        diensten,
+        verloven,
+        samenvattingen,
+        vandaag,
+        geboortedatum=geboortedatum,
+        loonschaal=loonschaal,
+        bekende_weken=bekende_weken,
+    )
+    # Twee vaste contracten in één maand hebben elk hun eigen plus/min; de
+    # maandregel is dan de som en past niet bij één van beide kaarten.
+    een_vast = sum(1 for deel in werk if deel.vast_maandloon) == 1
     return {
         "jaar": jaar,
         "maand": maand,
@@ -692,16 +646,8 @@ def bouw_maand(
         "verlof_einde": _verlof_uren("einde_minuten"),
         "vakantiegeld_open": vakantiegeld_open(opbouwdelen, vandaag),
         "heeft_perioden": bool(perioden),
-        "saldoregel": jaarsaldo(
-            jaar,
-            perioden,
-            diensten,
-            verloven,
-            samenvattingen,
-            vandaag,
-            geboortedatum=geboortedatum,
-            loonschaal=loonschaal,
-        ).regel_voor(maand),
+        "saldoregel": saldo_jaar.regel_voor(maand),
+        "maandregel": next((rij for rij in saldo_jaar.maanden if rij.maand == maand), None) if een_vast else None,
     }
 
 

@@ -1,0 +1,18 @@
+{# Plus/min en verlof naast elkaar. Ze lijken op elkaar, maar het een maakt
+   het ander niet kleiner; samen op één kaart is dat meteen te zien. #}
+<section class="kaart">
+  <h2>Je twee potjes nu</h2>
+  <div class="regel">
+    <span class="links">Plus/min<small>gewerkt plus verlof, min je contract{% if potjes.tm %}, {{ potjes.jaar }} t/m {{ potjes.tm }}{% endif %}</small></span>
+    <span class="getal{% if potjes.plusmin is not none and potjes.plusmin < 0 %} negatief{% endif %}">{% if potjes.plusmin is not none %}{{ potjes.plusmin|uren_teken }} uur{% else %}—{% endif %}</span>
+  </div>
+  <div class="regel">
+    <span class="links">Verlofsaldo<small>opgebouwd {{ potjes.verlof.opgebouwd|uren }}, opgenomen {{ potjes.verlof.opgenomen|uren }}</small></span>
+    <span class="getal{% if potjes.verlof.saldo < 0 %} negatief{% endif %}">{{ potjes.verlof.saldo|uren_teken }} uur</span>
+  </div>
+  {% if potjes.verlof.saldo < 0 %}
+  <p class="zacht">Je hebt {{ (-potjes.verlof.saldo)|uren }} uur meer verlof opgenomen dan je tot vandaag hebt opgebouwd.{% if potjes.weer_nul %} Zonder nieuw verlof sta je rond {{ potjes.weer_nul.day }} {{ maandnaam(potjes.weer_nul.year, potjes.weer_nul.month) }} weer op nul.{% endif %}</p>
+  {% endif %}
+  <p class="zacht">Verlof gaat van je verlofsaldo af. Voor plus/min telt het als gewerkt, dus daar hoor je er niet door in de min te komen.</p>
+  <p class="zacht"><a href="{{ url_for('saldo') }}">Uitleg plus/min</a> · <a href="{{ url_for('verlof') }}">Je verlof</a></p>
+</section>

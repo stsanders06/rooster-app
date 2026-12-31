@@ -8,9 +8,8 @@ Alleen dagen die onder een periode met vast maandloon vallen tellen mee.
 De eerste of laatste maand van zo'n periode is naar rato van de kalenderdagen:
 contracturen van een volle maand maal dagen in de periode gedeeld door de
 dagen van de maand. Verlof telt als gewerkt, dezelfde regel als de plus/min
-op het maandscherm. Staat er in de verlofreeks een dienst, dan tellen
-alleen die diensten. Een reeks zonder enige dienst krijgt alleen een
-terugval als het rooster laat zien op welke weekdagen er gewerkt wordt.
+op het maandscherm. Op een verlofdag met een dienst telt die dienst; in
+een week zonder rooster schatten we de uren zoals op het tabblad Verlof.
 
 Een afgesloten maand komt uit de periodesamenvatting van MyManus. Daar
 is plusMinusGained het plus/min van die maand, en compensationGained de
@@ -18,12 +17,14 @@ toeslag in minuten. Het lopende saldo van MyManus is begin + plus/min +
 compensatie. De lopende maand en de maanden erna komen uit het rooster
 en heten gepland. Een latere maand zonder diensten en zonder verlof
 laten we uit het totaal: anders wordt een nog leeg rooster een grote min,
-terwijl er gewoon nog niets gepland is.
+terwijl er gewoon nog niets gepland is. Om dezelfde reden telt een maand
+waarvan het rooster maar half binnen is tot en met de laatste bekende week:
+contract, diensten en verlof stoppen alle drie op die dag.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
 from decimal import Decimal
 
 from datums import dagen_in_maand, maandnaam
@@ -70,10 +71,38 @@ class Maandregel:
     manus_plusmin: Decimal | None
     manus_begin: Decimal | None
     manus_eind: Decimal | None
+    # Deel van gewerkt dat verlof is, en de dag tot waar een half
+    # gepubliceerde maand telt.
+    verlof: Decimal = Decimal(0)
+    rooster_tot: date | None = None
 
     @property
     def meegenomen(self) -> bool:
         return self.plusmin is not None
+
+    @property
+    def zonder_verlof(self) -> Decimal | None:
+        return None if self.gewerkt is None else self.gewerkt - self.verlof
+
+    @property
+    def manus_verschil(self) -> Decimal:
+        """Wat MyManus anders telt dan gewerkt plus verlof min contract."""
+        if self.plusmin is None:
+            return Decimal(0)
+        eigen = self.gewerkt - self.contracturen + (self.toeslag_uren or Decimal(0))
+        return rond_uren(self.plusmin - eigen)
+
+
+@dataclass(frozen=True)
+class Opbouw:
+    """De optelsom achter het jaarsaldo, over de maanden die meetellen."""
+
+    gewerkt: Decimal
+    verlof: Decimal
+    contract: Decimal
+    toeslag: Decimal
+    manus_verschil: Decimal
+    saldo: Decimal
 
 
 @dataclass(frozen=True)
@@ -110,6 +139,24 @@ class Jaarsaldo:
     @property
     def volgend_jaar(self) -> int:
         return self.jaar + 1
+
+    @property
+    def opbouw(self) -> Opbouw | None:
+        mee = [rij for rij in self.maanden if rij.meegenomen]
+        if not mee:
+            return None
+
+        def som(waarden) -> Decimal:
+            return rond_uren(sum(waarden, Decimal(0)))
+
+        gewerkt = som(rij.zonder_verlof for rij in mee)
+        verlof = som(rij.verlof for rij in mee)
+        contract = som(rij.contracturen for rij in mee)
+        toeslag = som(rij.toeslag_uren or Decimal(0) for rij in mee)
+        saldo = mee[-1].cumulatief
+        # Als restpost, zodat de regels op het scherm precies optellen.
+        verschil = saldo - (gewerkt + verlof - contract + toeslag)
+        return Opbouw(gewerkt, verlof, contract, toeslag, verschil, saldo)
 
     def regel_voor(self, maand: int) -> Saldoregel | None:
         """Saldo t/m deze maand. None als de maand niet onder vast maandloon valt."""
@@ -158,8 +205,17 @@ def jaarsaldo(
     *,
     geboortedatum: date | None = None,
     loonschaal: str = "",
+    bekende_weken: set[date] | None = None,
 ) -> Jaarsaldo:
+    """bekende_weken zijn de maandagen van de weken met een weekrooster.
+
+    Daarmee weten we tot welke dag er gerekend kan worden. Zonder die
+    weken telt elke maand met een dienst of verlof als heel.
+    """
     diensten = _diensten_ontdubbeld(diensten)
+    grens = None
+    if bekende_weken is not None:
+        grens = max([vandaag] + [maandag + timedelta(days=6) for maandag in bekende_weken])
     ruw: list[Maandregel] = []
     for maand in range(1, 13):
         dekking = _dekking(perioden, jaar, maand)
@@ -167,19 +223,27 @@ def jaarsaldo(
             continue
         contracturen, naar_rato = dekking
         samenvatting = _samenvatting_voor(jaar, maand, samenvattingen)
+        verlof = Decimal(0)
+        tot = None
         if samenvatting is not None:
             gewerkt = _gewerkt_uit_samenvatting(samenvatting)
             status = "definitief"
-        elif not _is_toekomst(jaar, maand, vandaag) or _heeft_inzet(
-            jaar, maand, perioden, diensten, verloven
-        ):
-            gewerkt = _gewerkt_uit_rooster(jaar, maand, perioden, diensten, verloven)
+            verlof = _verlof_uit_samenvatting(samenvatting, jaar, maand, perioden, diensten, verloven)
+        elif _telt_mee(jaar, maand, vandaag, grens, perioden, diensten, verloven):
+            if grens is not None and grens < date(jaar, maand, dagen_in_maand(jaar, maand)):
+                tot = grens
+                begrensd = _dekking(perioden, jaar, maand, tot)
+                # Het vaste contract kan pas na de grens ingaan.
+                contracturen = begrensd[0] if begrensd else Decimal(0)
+            gewerkt, verlof = _gewerkt_uit_rooster(
+                jaar, maand, perioden, diensten, verloven, tot, bekende_weken
+            )
             status = "gepland"
         else:
             gewerkt = None
             status = "geen rooster"
         toeslag = None if gewerkt is None else _toeslag_in_tijd(
-            jaar, maand, perioden, diensten, verloven, samenvatting
+            jaar, maand, perioden, diensten, verloven, samenvatting, tot
         )
         plusmin = None if gewerkt is None else _plusmin_van_maand(
             gewerkt, contracturen, toeslag or Decimal(0), samenvatting
@@ -201,6 +265,8 @@ def jaarsaldo(
                 manus_plusmin=_uren_of_niets(samenvatting.get("plusmin_minuten") if samenvatting else None),
                 manus_begin=_uren_of_niets(samenvatting.get("manus_begin_minuten") if samenvatting else None),
                 manus_eind=_uren_of_niets(samenvatting.get("manus_eind_minuten") if samenvatting else None),
+                verlof=verlof,
+                rooster_tot=tot,
             )
         )
 
@@ -211,25 +277,7 @@ def jaarsaldo(
         if rij.plusmin is not None:
             lopend = rond_uren(lopend + rij.plusmin)
             cumulatief = lopend
-        maanden.append(
-            Maandregel(
-                jaar=rij.jaar,
-                maand=rij.maand,
-                naam=rij.naam,
-                kort=rij.kort,
-                contracturen=rij.contracturen,
-                naar_rato=rij.naar_rato,
-                gewerkt=rij.gewerkt,
-                plusmin=rij.plusmin,
-                cumulatief=cumulatief,
-                status=rij.status,
-                uurloon=rij.uurloon,
-                toeslag_uren=rij.toeslag_uren,
-                manus_plusmin=rij.manus_plusmin,
-                manus_begin=rij.manus_begin,
-                manus_eind=rij.manus_eind,
-            )
-        )
+        maanden.append(replace(rij, cumulatief=cumulatief))
 
     mee = [rij for rij in maanden if rij.meegenomen]
     gepland = [rij for rij in mee if rij.status == "gepland"]
@@ -300,7 +348,7 @@ def _uurloon(
     return loon
 
 
-def _dekking(perioden: list[Periode], jaar: int, maand: int) -> tuple[Decimal, bool] | None:
+def _dekking(perioden: list[Periode], jaar: int, maand: int, tot: date | None = None) -> tuple[Decimal, bool] | None:
     """Contracturen van de dagen met vast maandloon, of None als het er geen zijn.
 
     Per dag geldt de periode die het laatst inging, net als bij het loon.
@@ -309,8 +357,9 @@ def _dekking(perioden: list[Periode], jaar: int, maand: int) -> tuple[Decimal, b
     dagen = dagen_in_maand(jaar, maand)
     per_periode: dict[int, list] = {}
     for nummer in range(1, dagen + 1):
-        periode = periode_op(perioden, date(jaar, maand, nummer))
-        if periode is None or not periode.vast_maandloon:
+        dag = date(jaar, maand, nummer)
+        periode = periode_op(perioden, dag)
+        if periode is None or not periode.vast_maandloon or (tot is not None and dag > tot):
             continue
         emmer = per_periode.setdefault(id(periode), [periode, 0])
         emmer[1] += 1
@@ -329,6 +378,21 @@ def _dekking(perioden: list[Periode], jaar: int, maand: int) -> tuple[Decimal, b
 
 def _is_toekomst(jaar: int, maand: int, vandaag: date) -> bool:
     return (jaar, maand) > (vandaag.year, vandaag.month)
+
+
+def _telt_mee(jaar, maand, vandaag, grens, perioden, diensten, verloven) -> bool:
+    if grens is not None:
+        # Verlof ná het laatste rooster wacht: het contract van die dagen
+        # telt ook nog niet, dus het is neutraal en geen plus.
+        if date(jaar, maand, 1) > grens:
+            return False
+        # De laatste bekende week kan net een zondag van de volgende maand
+        # raken. Zonder dienst of verlof is dat geen begonnen maand.
+        diensten = [dienst for dienst in diensten if dienst["datum"] <= grens]
+        verloven = [verlof for verlof in verloven if verlof["van"] <= grens]
+    return not _is_toekomst(jaar, maand, vandaag) or _heeft_inzet(
+        jaar, maand, perioden, diensten, verloven
+    )
 
 
 def _heeft_inzet(jaar: int, maand: int, perioden, diensten, verloven) -> bool:
@@ -361,10 +425,41 @@ def _gewerkt_uit_samenvatting(samenvatting: dict) -> Decimal:
     return rond_uren(minuten / Decimal(60))
 
 
-def _gewerkt_uit_rooster(jaar, maand, perioden, diensten, verloven) -> Decimal:
-    from overzicht import verlofuren_in_maand
+def _verlof_uit_samenvatting(samenvatting, jaar, maand, perioden, diensten, verloven) -> Decimal:
+    """Het verlof in een afgesloten maand, alleen om te laten zien.
+
+    vacationUsed is vaak 0, omdat het verlof al in de gerealiseerde uren
+    zit. Dan komt het uit de diensten die op de verlofdagen stonden, en
+    nooit meer dan er in totaal meetelt.
+    """
+    from overzicht import dienst_is_opgenomen_verlof
+
+    apart = _uren_of_niets(samenvatting.get("verlof_minuten")) or Decimal(0)
+    if apart > 0:
+        return apart
+    minuten = 0
+    for dienst in diensten:
+        dag = dienst["datum"]
+        periode = periode_op(perioden, dag)
+        if (dag.year, dag.month) != (jaar, maand) or periode is None or not periode.vast_maandloon:
+            continue
+        if dienst_is_opgenomen_verlof(dienst, verloven):
+            minuten += int(dienst.get("totaal_minuten") or 0)
+    return min(rond_uren(Decimal(minuten) / Decimal(60)), _gewerkt_uit_samenvatting(samenvatting))
+
+
+def _gewerkt_uit_rooster(
+    jaar, maand, perioden, diensten, verloven, tot=None, bekende_weken=None
+) -> tuple[Decimal, Decimal]:
+    """(alle uren die meetellen, het deel daarvan dat verlof is)."""
+    from overzicht import dienst_is_opgenomen_verlof, verlofuren_in_maand
 
     minuten = 0
+    verlof_minuten = 0
+    dagen_mee = None if tot is None else {
+        date(jaar, maand, nummer) for nummer in range(1, dagen_in_maand(jaar, maand) + 1)
+        if date(jaar, maand, nummer) <= tot
+    }
     for dienst in diensten:
         dag = dienst["datum"]
         if dag.year != jaar or dag.month != maand:
@@ -372,8 +467,13 @@ def _gewerkt_uit_rooster(jaar, maand, perioden, diensten, verloven) -> Decimal:
         periode = periode_op(perioden, dag)
         if periode is None or not periode.vast_maandloon:
             continue
+        if tot is not None and dag > tot:
+            continue
         minuten += int(dienst.get("totaal_minuten") or 0)
+        if dienst_is_opgenomen_verlof(dienst, verloven):
+            verlof_minuten += int(dienst.get("totaal_minuten") or 0)
     uren = Decimal(minuten) / Decimal(60)
+    verlof = Decimal(verlof_minuten) / Decimal(60)
     gezien: set[int] = set()
     dagen = dagen_in_maand(jaar, maand)
     for nummer in range(1, dagen + 1):
@@ -384,10 +484,15 @@ def _gewerkt_uit_rooster(jaar, maand, perioden, diensten, verloven) -> Decimal:
         if id(periode) in gezien:
             continue
         gezien.add(id(periode))
-        # Alle diensten, niet alleen deze maand: een dienst later in
-        # dezelfde verlofreeks hoort de terugval tegen te houden.
-        uren += verlofuren_in_maand(verloven, jaar, maand, periode, diensten)
-    return rond_uren(uren)
+        # Alle diensten, niet alleen deze maand: daaruit blijkt op welke
+        # weekdagen er gewoonlijk gewerkt wordt.
+        zonder_dienst = verlofuren_in_maand(
+            verloven, jaar, maand, periode, diensten,
+            alleen_dagen=dagen_mee, bekende_weken=bekende_weken,
+        )
+        uren += zonder_dienst
+        verlof += zonder_dienst
+    return rond_uren(uren), rond_uren(verlof)
 
 
 def _is_vrije_dag(verloven: list[dict], dag: date) -> bool:
@@ -425,7 +530,7 @@ def _toeslag_naar_saldo(perioden, jaar, maand) -> bool:
     return False
 
 
-def _toeslag_in_tijd(jaar, maand, perioden, diensten, verloven, samenvatting) -> Decimal:
+def _toeslag_in_tijd(jaar, maand, perioden, diensten, verloven, samenvatting, tot=None) -> Decimal:
     """Toeslag omgezet in tijd, in uren. Nul als hij wordt uitbetaald."""
     if not _toeslag_naar_saldo(perioden, jaar, maand):
         return Decimal(0)
@@ -438,7 +543,7 @@ def _toeslag_in_tijd(jaar, maand, perioden, diensten, verloven, samenvatting) ->
     verdiend = Decimal(0)
     for dienst in ontdubbel_diensten(diensten):
         dag = dienst["datum"]
-        if dag.year != jaar or dag.month != maand:
+        if dag.year != jaar or dag.month != maand or (tot is not None and dag > tot):
             continue
         periode = periode_op(perioden, dag)
         if periode is None or not periode.vast_maandloon or not periode.toeslag_in_tijd:

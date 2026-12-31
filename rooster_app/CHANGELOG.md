@@ -15,6 +15,14 @@
 - Kan de huidige week niet worden opgehaald, of een latere week die er al
   stond, dan krijg je daar een melding van.
 - Een onmogelijk jaar in het adres geeft geen foutpagina meer.
+- Plus/min en verlofsaldo staan naast elkaar op het maandscherm en onder
+  Saldo, met uitleg welk potje waarom in de min staat. Onder Saldo zie je de
+  hele optelsom: gewerkt, verlof, toeslag en contract. Telt MyManus een
+  afgesloten maand anders, dan staat dat verschil erbij.
+- Is het rooster van een maand maar half binnen, dan telt het contract ook
+  maar tot die dag. Eerst stond zo'n maand tientallen uren in de min.
+- Verlof in een week zonder rooster maakt geen minuren meer. Het telt nu
+  hetzelfde als op het tabblad Verlof.
 
 ## 1.12.0
 

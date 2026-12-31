@@ -4,7 +4,7 @@ Het uurloon is 15, verzonnen. De tests controleren de formule: contracturen
 naar rato, afgesloten maanden uit de samenvatting, de rest uit het rooster,
 en een jaar dat weer op nul begint.
 """
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -72,6 +72,12 @@ def _overzicht(perioden, diensten=None, verloven=None, samenvattingen=None, jaar
         samenvattingen or [],
         vandaag,
     )
+
+
+def _maak_week_bekend(maandag):
+    """Alsof het weekrooster binnen is, zonder er uren bij te zetten."""
+    with opslag.verbinding() as conn:
+        opslag._zet_roosterweek(conn, maandag)
 
 
 def _maand(overzicht, maand):
@@ -375,6 +381,7 @@ def test_maandscherm_en_saldopagina_tonen_het_jaar(monkeypatch, client):
         "manus_eind_minuten": 300,
     })
     opslag.bewaar_diensten([_dienst(date(2026, 10, 6), 140 * 60, "oktober-pagina")])
+    _maak_week_bekend(date(2026, 10, 26))
 
     maand = client.get("/?maand=2026-10", headers=INGRESS)
     html = maand.get_data(as_text=True)
@@ -431,6 +438,7 @@ def test_deels_begonnen_maand_staat_op_het_saldoscherm(monkeypatch, client):
         _dienst(date(2026, 10, 10), 8 * 60, "ervoor"),
         _dienst(date(2026, 10, 16), 450, "erna"),
     ])
+    _maak_week_bekend(date(2026, 10, 26))
     html = client.get("/saldo?jaar=2026", headers=INGRESS).get_data(as_text=True)
     assert "71,29" in html
     assert "naar rato" in html
@@ -548,10 +556,10 @@ def test_saldo_telt_lege_verlofreeks_alleen_op_gewone_weekdagen():
         vandaag=date(2026, 11, 12),
     )
     november = _maand(overzicht, 11)
-    # 6 uur dienst plus 6 uur verlof. Zonder de diensten zou de terugval
-    # geen weekpatroon zien en bleef het verlof op 0.
-    assert november.gewerkt == Decimal("12.00")
-    assert november.plusmin == Decimal("-118.00")
+    # 6 uur dienst plus een verlofweek van 30 uur op de enige gewone werkdag.
+    assert november.gewerkt == Decimal("36.00")
+    assert november.verlof == Decimal("30.00")
+    assert november.plusmin == Decimal("-94.00")
 
 
 def test_afgesloten_saldo_telt_uitbetaalde_toeslag_niet_mee():
@@ -669,3 +677,95 @@ def test_vakantiegeldreservering_hangt_niet_af_van_de_bekeken_maand():
     }
     # Drie maanden van 130 uur × 15, daarvan 8%.
     assert bedragen == {Decimal("468.00")}
+
+
+def _weekrooster(van, tot, zonder=()):
+    """Maandag tot en met donderdag 7,5 uur: precies 30 uur per week."""
+    dagen = [van + timedelta(days=n) for n in range((tot - van).days + 1)]
+    return [
+        _dienst(dag, 450, dag.isoformat())
+        for dag in dagen if dag.weekday() < 4 and dag not in zonder
+    ]
+
+
+def _weken(diensten):
+    return {dienst["datum"] - timedelta(days=dienst["datum"].weekday()) for dienst in diensten}
+
+
+def _saldo(diensten, weken, verloven=(), samenvattingen=(), vandaag=VANDAAG):
+    return jaarsaldo(
+        2026, [_vast(date(2026, 10, 1))], diensten, list(verloven), list(samenvattingen),
+        vandaag, bekende_weken=weken,
+    )
+
+
+def test_half_gepubliceerde_maand_telt_het_contract_tot_het_laatste_rooster():
+    diensten = _weekrooster(date(2026, 10, 1), date(2026, 11, 15))
+    november = _maand(_saldo(diensten, _weken(diensten)), 11)
+    assert november.rooster_tot == date(2026, 11, 15)
+    assert november.contracturen == Decimal("65.00")
+    assert november.gewerkt == Decimal("60.00")
+    assert november.plusmin == Decimal("-5.00")
+    # De maand erna heeft niets en telt niet mee.
+    assert _maand(_saldo(diensten, _weken(diensten)), 12).status == "geen rooster"
+
+
+def test_verlof_na_het_laatste_rooster_is_neutraal():
+    diensten = _weekrooster(date(2026, 10, 1), date(2026, 11, 15))
+    vrij = [_verlof(date(2026, 11, 23), date(2026, 12, 6))]
+    met, zonder = (_saldo(diensten, _weken(diensten), v) for v in (vrij, []))
+    assert met.projectie == zonder.projectie
+
+
+def test_verlof_in_een_week_zonder_rooster_maakt_geen_minuren():
+    """Twee weken vrij: de eerste staat op het rooster, de tweede niet."""
+    tweede = {date(2026, 11, 9) + timedelta(days=n) for n in range(7)}
+    vol = _weekrooster(date(2026, 10, 1), date(2026, 11, 30))
+    gat = _weekrooster(date(2026, 10, 1), date(2026, 11, 30), zonder=tweede)
+    vrij = [_verlof(date(2026, 11, 2), date(2026, 11, 15))]
+    nu = date(2026, 12, 1)
+    zonder_verlof = _maand(_saldo(vol, _weken(vol), vandaag=nu), 11)
+    met_verlof = _maand(_saldo(gat, _weken(gat), vrij, vandaag=nu), 11)
+    assert met_verlof.plusmin == zonder_verlof.plusmin
+    assert met_verlof.verlof == Decimal("60.00")
+
+
+def test_opbouw_telt_op_tot_het_saldo_en_noemt_het_verschil_met_manus():
+    diensten = _weekrooster(date(2026, 10, 1), date(2026, 10, 31))
+    vrij = [_verlof(date(2026, 10, 5), date(2026, 10, 11))]
+    # 127,5 uur, waarvan 30 verlof. MyManus telt dat verlof hier niet mee.
+    samenvatting = {
+        "periode_id": 1, "naam": "oktober 2026",
+        "van": date(2026, 10, 1), "tot": date(2026, 10, 31),
+        "gerealiseerd_minuten": 7650, "compensatie_minuten": 0,
+        "plusmin_minuten": -1950, "verlof_minuten": 0,
+    }
+    opbouw = _saldo(diensten, _weken(diensten), vrij, [samenvatting], date(2026, 10, 31)).opbouw
+    assert (opbouw.gewerkt, opbouw.verlof, opbouw.contract) == (Decimal("97.50"), Decimal("30.00"), Decimal("130.00"))
+    assert opbouw.manus_verschil == Decimal("-30.00")
+    assert opbouw.gewerkt + opbouw.verlof - opbouw.contract + opbouw.toeslag + opbouw.manus_verschil == opbouw.saldo
+
+
+def test_ziek_is_geen_opgenomen_verlof():
+    ziek = {**_dienst(date(2026, 10, 5), 450, "ziek"), "uurcode_naam": "Ziek"}
+    oktober = _maand(_saldo([ziek], _weken([ziek])), 10)
+    assert oktober.gewerkt == Decimal("7.50")
+    assert oktober.verlof == Decimal("0.00")
+
+
+def test_twee_potjes_staan_naast_elkaar(client, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "nu", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=AMSTERDAM))
+    diensten = _weekrooster(date(2026, 10, 1), date(2026, 11, 29))
+    opslag.bewaar_diensten(diensten)
+    for maandag in _weken(diensten):
+        eigen = [d for d in diensten if maandag <= d["datum"] <= maandag + timedelta(days=6)]
+        opslag.vervang_week(maandag, maandag + timedelta(days=6), eigen)
+    opslag.vervang_verlof_van_jaren([2026], [_verlof(date(2026, 11, 2), date(2026, 11, 15))])
+    for pad in ("/", "/saldo"):
+        html = client.get(pad, headers=INGRESS).get_data(as_text=True)
+        assert "Je twee potjes nu" in html
+        assert "meer verlof opgenomen dan je tot vandaag hebt opgebouwd" in html
+        assert "telt het als gewerkt" in html
+    assert "Zo komt je plus/min tot stand" in html

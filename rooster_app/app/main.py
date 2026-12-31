@@ -17,7 +17,7 @@ import secrets
 import threading
 import time
 from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -409,11 +409,13 @@ def index():
         moment.hour * 60 + moment.minute,
         geboortedatum=_geboortedatum(),
         loonschaal=opslag.meta_get("loonschaal") or "",
+        bekende_weken=opslag.bekende_roosterweken(),
     )
     _naam, _wachtwoord, bron = opslag.inloggegevens()
     return render_template(
         "index.html",
         o=overzicht,
+        potjes=_potjes(moment.date()),
         bron=bron,
         laatste_sync=_geleden(opslag.meta_get("laatste_gelukt")),
         laatste_fout=opslag.meta_get("laatste_fout") or "",
@@ -447,8 +449,54 @@ def saldo():
         moment.date(),
         geboortedatum=_geboortedatum(),
         loonschaal=opslag.meta_get("loonschaal") or "",
+        bekende_weken=opslag.bekende_roosterweken(),
     )
-    return render_template("saldo.html", s=overzicht)
+    return render_template("saldo.html", s=overzicht, potjes=_potjes(moment.date()))
+
+
+def _verlofstand_op(peildatum: date):
+    return verlofstand(
+        peildatum,
+        start=opslag.verlof_vanaf(),
+        uren_per_jaar=opslag.verlof_opbouw_uren(),
+        verloven=opslag.alle_verlof(),
+        diensten=opslag.alle_diensten(),
+        bekende_weken=opslag.bekende_roosterweken(),
+        perioden=perioden_uit_rijen(opslag.perioden_dicts()),
+    )
+
+
+def _potjes(dag: date) -> dict | None:
+    """Plus/min en verlofsaldo van nu, voor de kaart die ze naast elkaar zet.
+
+    Zonder vast maandloon is er geen plus/min dat blijft staan, en dan is
+    er ook niets om uit elkaar te houden.
+    """
+    regel = jaarsaldo(
+        dag.year,
+        perioden_uit_rijen(opslag.perioden_dicts()),
+        opslag.alle_diensten(),
+        opslag.alle_verlof(),
+        opslag.alle_samenvattingen(),
+        dag,
+        bekende_weken=opslag.bekende_roosterweken(),
+    ).regel_voor(dag.month)
+    if regel is None:
+        return None
+    stand = _verlofstand_op(dag)
+    weer_nul = None
+    # Later goedgekeurd verlof schuift die dag op. Dan liever geen datum.
+    if stand.saldo < 0 and stand.uren_per_jaar > 0 and stand.goedgekeurd_later == 0:
+        dagen = (-stand.saldo * 365 / stand.uren_per_jaar).to_integral_value(rounding=ROUND_CEILING)
+        if dagen <= 3660:
+            weer_nul = dag + timedelta(days=int(dagen))
+    return {
+        "jaar": dag.year,
+        "plusmin": regel.cumulatief,
+        "tm": regel.maandnaam if regel.cumulatief is not None else "",
+        "verlof": stand,
+        "weer_nul": weer_nul,
+    }
 
 
 def _datum_uit(tekst: str | None) -> date | None:
@@ -467,33 +515,8 @@ def _datum_uit(tekst: str | None) -> date | None:
 def verlof():
     dag = vandaag()
     peildatum = _datum_uit(request.args.get("op")) or dag
-    verloven = opslag.alle_verlof()
-    diensten = opslag.alle_diensten()
-    bekende_weken = opslag.bekende_roosterweken()
-    perioden = perioden_uit_rijen(opslag.perioden_dicts())
-    start = opslag.verlof_vanaf()
-    uren_per_jaar = opslag.verlof_opbouw_uren()
-    nu_stand = verlofstand(
-        dag,
-        start=start,
-        uren_per_jaar=uren_per_jaar,
-        verloven=verloven,
-        diensten=diensten,
-        bekende_weken=bekende_weken,
-        perioden=perioden,
-    )
-    if peildatum == dag:
-        op_stand = nu_stand
-    else:
-        op_stand = verlofstand(
-            peildatum,
-            start=start,
-            uren_per_jaar=uren_per_jaar,
-            verloven=verloven,
-            diensten=diensten,
-            bekende_weken=bekende_weken,
-            perioden=perioden,
-        )
+    nu_stand = _verlofstand_op(dag)
+    op_stand = nu_stand if peildatum == dag else _verlofstand_op(peildatum)
     return render_template("verlof.html", nu=nu_stand, op=op_stand)
 
 

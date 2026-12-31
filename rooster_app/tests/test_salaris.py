@@ -311,16 +311,18 @@ def test_toeslag_volgt_de_vensters_van_de_cao():
     assert feestdag == [(Decimal("6.00"), Decimal("100"))]
 
 
-def test_verlof_zonder_rooster_verzint_geen_weekdagen():
+def test_verlof_zonder_rooster_schat_een_vijfde_per_weekdag():
     from overzicht import verlofuren_in_maand
 
     periode = _periode(uren_per_week=Decimal("30"))
-    # Zonder rooster is niet te zien op welke dagen iemand werkt.
+    # Zonder rooster is niet te zien op welke dagen iemand werkt. Dan een
+    # vijfde van de weekuren, net als op het tabblad Verlof: nul zou van
+    # verlof minuren maken.
     uren = verlofuren_in_maand(
         [{"van": date(2026, 11, 4), "tot": date(2026, 11, 5)}],
         2026, 11, periode,
     )
-    assert uren == Decimal("0")
+    assert uren == Decimal("12.00")
     weekend = verlofuren_in_maand(
         [{"van": date(2026, 11, 7), "tot": date(2026, 11, 8)}],
         2026, 11, periode,
@@ -440,7 +442,8 @@ def test_lege_verlofreeks_volgt_de_gewone_weekdagen():
         [{"van": date(2026, 11, 6), "tot": date(2026, 11, 6)}],
         2026, 11, periode, rooster,
     )
-    assert woensdag == Decimal("6.00")
+    # De enige gewone werkdag draagt de hele week van 30 uur.
+    assert woensdag == Decimal("30.00")
     assert vrijdag == Decimal("0")
 
 
@@ -1102,9 +1105,10 @@ def test_dubbel_en_overlappend_verlof_telt_een_keer():
         ],
         2026, 11, periode, rooster,
     )
-    # 4 en 5 november zijn woensdag en donderdag. Vrijdag 6 november niet.
-    assert dubbel == Decimal("12.00")
-    assert overlap == Decimal("12.00")
+    # 4 en 5 november zijn woensdag en donderdag, samen de week van 30 uur.
+    # Vrijdag 6 november niet.
+    assert dubbel == Decimal("30.00")
+    assert overlap == Decimal("30.00")
 
 
 def test_ziek_zonder_aanwezigheid_krijgt_geen_toeslag():

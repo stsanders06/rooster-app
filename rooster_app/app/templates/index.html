@@ -21,6 +21,8 @@
 <div class="kaart"><p class="leeg">Er is nog geen contractperiode. Voeg er een toe bij Instellingen.</p></div>
 {% endif %}
 
+{% if potjes %}{% include "_potjes.html" %}{% endif %}
+
 {% set ns = namespace(saldo=false) %}
 {% for deel in o.werk %}
 <section class="kaart">
@@ -28,12 +30,16 @@
   <div class="statistiek">
     <div><span class="cijfer">{{ (deel.uren + deel.verlof_uren)|uren }}</span><span class="bij">uur</span></div>
     <div><span class="cijfer">{{ deel.gewerkte_dagen }}</span><span class="bij">dagen</span></div>
-    <div><span class="cijfer">{{ deel.plusmin|uren_teken }}</span><span class="bij">plus/min</span></div>
+    <div><span class="cijfer">{% if deel.vast_maandloon and o.maandregel %}{% if o.maandregel.plusmin is not none %}{{ o.maandregel.plusmin|uren_teken }}{% else %}—{% endif %}{% else %}{{ deel.plusmin|uren_teken }}{% endif %}</span><span class="bij">plus/min</span></div>
   </div>
   <p class="zacht">
     Contract {{ deel.contracturen|uren }} uur per maand
     {% if deel.verlof_uren %}· {{ deel.uren|uren }} uur op het rooster, {{ deel.verlof_uren|uren }} uur verlof zonder dienst{% endif %}
   </p>
+  {% if deel.vast_maandloon and o.maandregel and o.maandregel.gewerkt is not none %}
+  {% set rij = o.maandregel %}
+  {% include "_optelsom.html" %}
+  {% endif %}
   {% if deel.toeslagen and deel.toeslag_in_tijd %}
   <p class="zacht">Toeslag: <strong>{{ deel.toeslag_verdiend|uu_mm }} uur</strong>, naar je saldo{% if not deel.onvolledig %} (≈ {{ deel.toeslag_bedrag|euro }} waard){% endif %}.
     <small>Over {% for uren, pct, _b in deel.toeslagen %}{% if not loop.first %} en {% endif %}{{ uren|uu_mm }} uur à {{ pct|nummer }}%{% endfor %}. Niet uitbetaald, omgezet in tijd.</small></p>

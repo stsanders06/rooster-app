@@ -1,0 +1,5 @@
+{# Hoe het plus/min van één maand tot stand komt. Verwacht `rij`. #}
+<p class="zacht">Plus/min: {{ rij.zonder_verlof|uren }} gewerkt{% if rij.verlof %} + {{ rij.verlof|uren }} verlof{% endif %}{% if rij.toeslag_uren %} + {{ rij.toeslag_uren|uren }} toeslag{% endif %} − {{ rij.contracturen|uren }} contract{% if rij.manus_verschil %} {{ '+' if rij.manus_verschil > 0 else '−' }} {{ rij.manus_verschil|abs|uren }} verschil met MyManus{% endif %} = <strong>{{ rij.plusmin|uren_teken }} uur</strong>.</p>
+{% if rij.rooster_tot %}
+<p class="zacht">Het rooster is er tot en met {{ rij.rooster_tot|kort }}. De dagen daarna tellen nog niet mee, ook het contract niet.</p>
+{% endif %}

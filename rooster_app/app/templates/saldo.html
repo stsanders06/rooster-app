@@ -9,9 +9,31 @@
   <a class="rond" href="{{ url_for('saldo', jaar=s.volgend_jaar) }}" aria-label="Volgend jaar">›</a>
 </div>
 
+{% if potjes and s.jaar == potjes.jaar %}{% include "_potjes.html" %}{% endif %}
+
+{% if s.opbouw %}
+{% set som = s.opbouw %}
+<section class="kaart">
+  <h2>Zo komt je plus/min tot stand</h2>
+  <div class="regel"><span class="links">Gewerkt<small>gewerkt of ingeroosterd, zonder verlof</small></span><span class="getal">{{ som.gewerkt|uren }}</span></div>
+  <div class="regel"><span class="links">Verlof<small>telt als gewerkt</small></span><span class="getal">{{ som.verlof|uren_teken }}</span></div>
+  {% if som.toeslag %}
+  <div class="regel"><span class="links">Toeslag in tijd</span><span class="getal">{{ som.toeslag|uren_teken }}</span></div>
+  {% endif %}
+  <div class="regel"><span class="links">Contract<small>over de maanden en dagen waarvan er een rooster is</small></span><span class="getal">−{{ som.contract|uren }}</span></div>
+  {% if som.manus_verschil %}
+  <div class="regel"><span class="links">Verschil met MyManus<small>afgesloten maanden volgen het plus/min van MyManus</small></span><span class="getal">{{ som.manus_verschil|uren_teken }}</span></div>
+  {% endif %}
+  <div class="regel"><span class="links"><strong>Plus/min {{ s.jaar }}</strong></span><span class="getal{% if som.saldo < 0 %} negatief{% endif %}">{{ som.saldo|uren_teken }} uur</span></div>
+  {% if som.manus_verschil < 0 and som.verlof > 0 %}
+  <p class="zacht">MyManus komt {{ (-som.manus_verschil)|uren }} uur lager uit dan gewerkt plus verlof min contract. Dat kan betekenen dat een deel van je verlof daar niet als gewerkt telt. Vraag dat na bij je werkgever.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="kaart">
   <h2>Urensaldo</h2>
-  <p class="zacht">Alleen een periode met vast maandloon. Verlof telt één keer: staan er diensten in de verlofreeks, dan alleen die uren. Een reeks zonder dienst telt de geboekte uren, of anders alleen weekdagen die je gewoonlijk werkt. Een afgesloten maand gebruikt het plus/min van MyManus. Staat de toeslag op omzetten in tijd, dan telt die mee. De rest staat op het rooster en is gepland. Het jaar begint weer op nul.</p>
+  <p class="zacht">Alleen een periode met vast maandloon. Verlof telt als gewerkt, één keer: de uren van de dienst die er die dag stond. Is er van die week nog geen rooster, dan een schatting, net als op het tabblad Verlof. Van een maand met een half rooster telt alleen het deel dat er al is. Een afgesloten maand gebruikt het plus/min van MyManus. Staat de toeslag op omzetten in tijd, dan telt die mee. De rest staat op het rooster en is gepland. Het jaar begint weer op nul.</p>
   {% if not s.maanden %}
   <p class="leeg">In {{ s.jaar }} is er geen periode met vast maandloon.</p>
   {% else %}
@@ -33,7 +55,7 @@
         <dd>{{ rij.contracturen|uren }}{% if rij.naar_rato %}<small>naar rato</small>{% endif %}</dd>
       </div>
       <div>
-        <dt>Gewerkt</dt>
+        <dt>Uren</dt>
         <dd>{% if rij.gewerkt is not none %}{{ rij.gewerkt|uren }}{% else %}—{% endif %}</dd>
       </div>
       <div>
@@ -45,6 +67,7 @@
         <dd>{% if rij.cumulatief is not none %}{{ rij.cumulatief|uren_teken }}{% else %}—{% endif %}</dd>
       </div>
     </dl>
+    {% if rij.gewerkt is not none %}{% include "_optelsom.html" %}{% endif %}
     {% if rij.toeslag_uren %}
     <p class="zacht">Toeslag in tijd: {{ rij.toeslag_uren|uu_mm }} uur, meegeteld in plus/min.</p>
     {% endif %}

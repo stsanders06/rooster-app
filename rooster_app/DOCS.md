@@ -155,18 +155,32 @@ Instellingen.
 Het contract per maand is de weekuren × 52/12. Dertig uur per week is daarmee
 130 uur, niet dertig keer het aantal dagen gedeeld door zeven. Verlof telt
 één keer. MyManus laat een verlofdienst op het rooster staan; die uren
-zitten al in het roostertotaal. Staat er in de verlofreeks ook maar één
-dienst, dan zijn die diensten de hele telling. Een lege dag in die reeks
-is een dag waarop niet gewerkt wordt, geen extra uren. Dat geldt ook bij
-een parttime rooster van bijvoorbeeld vier dagen.
+zitten al in het roostertotaal. Is het rooster van een week binnen, dan is
+een verlofdag zonder dienst een dag waarop niet gewerkt wordt, geen extra
+uren. Dat geldt ook bij een parttime rooster van bijvoorbeeld vier dagen.
 
-Alleen een goedgekeurde verlofreeks zonder enige dienst krijgt een
-terugval. Staan er uren op het verlof, dan die. Anders een vijfde van de
-weekuren, maar alleen op een weekdag die buiten het verlof wél op het
-rooster staat. Is er geen rooster om dat patroon van af te leiden, dan
-komen er geen uren bij: liever te weinig dan uren op een dag waarop
-iemand nooit werkt. Verlof dat maar een deel van de dag is, telt niet
-als hele vrije dag. Een open aanvraag telt nog niet mee.
+In een week zonder rooster telt goedgekeurd verlof zoals op het tabblad
+Verlof: de uren van MyManus als die erbij staan, en anders een schatting
+waarmee een hele week vrij ongeveer de contracturen is. Verlof dat maar een
+deel van de dag is, telt niet als hele vrije dag. Een open aanvraag telt
+nog niet mee.
+
+### Plus/min en verlof zijn twee potjes
+
+- **Plus/min** is gewerkt plus verlof, min je contract. Verlof telt als
+  gewerkt. Verlof opnemen maakt dus geen minuren.
+- **Verlofsaldo** is opgebouwd min opgenomen. Neem je meer op dan je hebt
+  opgebouwd, dan staat dit potje in de min.
+
+Bij vast maandloon staan ze naast elkaar op het maandscherm en onder Saldo.
+Onder Saldo staat ook de optelsom: gewerkt, verlof, toeslag en contract. Een
+afgesloten maand volgt het plus/min van MyManus. Wijkt dat af van de
+optelsom, dan staat er een regel "Verschil met MyManus". Is MyManus lager in
+een periode met verlof, dan telt een deel van dat verlof daar misschien niet
+als gewerkt; vraag dat na bij je werkgever.
+
+Is het rooster van een maand maar half binnen, dan telt die maand tot en met
+de laatste bekende week, ook het contract. Verlof daarna telt nog niet mee.
 
 Diensten die MyManus als niet aanwezig, als verlof of als ziek markeert,
 houden hun uren waar dat hoort, maar krijgen geen toeslag. Dat geldt
