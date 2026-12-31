@@ -386,39 +386,29 @@ def test_maandscherm_en_saldopagina_tonen_het_jaar(monkeypatch, client):
     maand = client.get("/?maand=2026-10", headers=INGRESS)
     html = maand.get_data(as_text=True)
     assert maand.status_code == 200
-    assert "Saldo dit jaar t/m oktober: <strong>+11,50 uur</strong>" in html
-    assert "10,00 uur nog gepland" in html
-    assert "Indicatie:" in html
-    assert "€ 172,50" in html
-    assert "Volgens MyManus: +5,00 uur (t/m september)" in html
-    assert "ander begin hebben dan januari" in html
+    # 140 uur op het rooster tegen 130 contracturen.
+    assert "<strong>+10</strong>" in html
     assert 'href="/saldo?jaar=2026"' in html
 
     saldo = client.get("/saldo?jaar=2026", headers=INGRESS)
     saldo_html = saldo.get_data(as_text=True)
     assert saldo.status_code == 200
     assert "Saldo 2026" in saldo_html
+    assert '<span class="getal">+11,5 u</span>' in saldo_html
+    assert "Tot en met oktober, waarvan +10 gepland" in saldo_html
     assert "naar rato" not in saldo_html
-    assert "140,00" in saldo_html
-    assert "Volgens MyManus:" in saldo_html
-    assert "plus/min +1,50" in saldo_html
-    assert "saldo +5,00" in saldo_html
-    assert "Saldo eind 2026" in saldo_html
-    assert "November en december hebben nog geen rooster en zitten niet in dit getal." in saldo_html
-    assert (
-        "Volgens de cao wordt het saldo uiterlijk eind december verrekend; "
-        "vraag je werkgever hoe minuren worden behandeld."
-    ) in saldo_html
+    assert "<span>Plus/min in MyManus</span><strong>+1,5</strong>" in saldo_html
+    assert "<span>Saldo in MyManus</span><strong>+5</strong>" in saldo_html
+    assert "€ 172,50" in saldo_html
+    assert "november<small>geen rooster" in saldo_html
+    assert "uiterlijk eind december verrekend" in saldo_html
 
     volgend = client.get("/saldo?jaar=2027", headers=INGRESS).get_data(as_text=True)
     assert "Saldo 2027" in volgend
-    assert "140,00" not in volgend
+    assert "+11,5" not in volgend
     assert "geen rooster" in volgend
-    assert "Saldo eind 2026" not in volgend
-
-    september = client.get("/?maand=2026-09", headers=INGRESS).get_data(as_text=True)
-    assert "Saldo dit jaar t/m september" in september
-    assert "uur nog gepland" not in september
+    # Het verlofsaldo is van vandaag en hoort niet bij een ander jaar.
+    assert "<h2>Verlof</h2>" not in volgend
 
 
 def test_deels_begonnen_maand_staat_op_het_saldoscherm(monkeypatch, client):
@@ -440,12 +430,8 @@ def test_deels_begonnen_maand_staat_op_het_saldoscherm(monkeypatch, client):
     ])
     _maak_week_bekend(date(2026, 10, 26))
     html = client.get("/saldo?jaar=2026", headers=INGRESS).get_data(as_text=True)
-    assert "71,29" in html
-    assert "naar rato" in html
+    assert "<span>Contract, naar rato</span><strong>−71,29</strong>" in html
     assert "gepland" in html
-    maand = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
-    assert "Saldo dit jaar t/m oktober" in maand
-    assert "uur nog gepland" in maand
 
 
 def test_verlof_op_het_rooster_telt_niet_dubbel_in_het_saldo():
@@ -763,9 +749,15 @@ def test_twee_potjes_staan_naast_elkaar(client, monkeypatch):
         eigen = [d for d in diensten if maandag <= d["datum"] <= maandag + timedelta(days=6)]
         opslag.vervang_week(maandag, maandag + timedelta(days=6), eigen)
     opslag.vervang_verlof_van_jaren([2026], [_verlof(date(2026, 11, 2), date(2026, 11, 15))])
-    for pad in ("/", "/saldo"):
-        html = client.get(pad, headers=INGRESS).get_data(as_text=True)
-        assert "Je twee potjes nu" in html
-        assert "meer verlof opgenomen dan je tot vandaag hebt opgebouwd" in html
-        assert "telt het als gewerkt" in html
-    assert "Zo komt je plus/min tot stand" in html
+    html = client.get("/saldo", headers=INGRESS).get_data(as_text=True)
+    assert html.index("<h2>Plus/min</h2>") < html.index("<h2>Verlof</h2>")
+    assert "Op nul rond" in html
+    assert "Verlof telt als gewerkt" in html
+    assert "<span>Opgenomen</span><strong>−60</strong>" in html
+
+
+def test_verlofsaldo_staat_er_ook_zonder_vast_maandloon(client):
+    opslag.vervang_perioden([{**standaard_periode_dicts()[1], "geldig_vanaf": "2026-09-01", "vast_maandloon": False}])
+    html = client.get("/saldo", headers=INGRESS).get_data(as_text=True)
+    assert "geen contract met vast maandloon" in html
+    assert "<h2>Verlof</h2>" in html

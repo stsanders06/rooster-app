@@ -11,6 +11,7 @@ omdat de salarisberekening en de sync zonder de webserver testbaar moeten zijn.
 - `rooster_app/app/synchronisatie.py` — ophalen en bewaren
 - `rooster_app/app/opslag.py` — SQLite in `/data`
 - `rooster_app/app/overzicht.py` — van database naar het maandscherm
+- `rooster_app/app/kalender.py` — de maandkalender, één soort per dag
 - `rooster_app/app/main.py` — pagina's
 
 Geen build-stap en geen frontend-framework: server-side Jinja, CSS in de layout.

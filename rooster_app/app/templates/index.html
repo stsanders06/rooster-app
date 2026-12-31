@@ -1,219 +1,82 @@
 {% extends "_layout.html" %}
+{% from "_delen.html" import icoon, stuurknop, instellingenknop, maandtitel %}
 {% block title %}{{ o.titel|capitalize }} · Rooster{% endblock %}
+{% block kop %}
+{{ maandtitel(o, dit_jaar) }}
+<div class="stuur">
+  {{ stuurknop(url_for('index', maand=o.vorige), 'links', 'Vorige maand') }}
+  {{ stuurknop(url_for('index', maand=o.volgende), 'rechts', 'Volgende maand') }}
+  {{ instellingenknop() }}
+</div>
+{% endblock %}
 {% block inhoud %}
-<div class="maandkop">
-  <a class="rond" href="{{ url_for('index', maand=o.vorige) }}" aria-label="Vorige maand">‹</a>
-  <div>
-    <h1>{{ o.titel }}</h1>
-    <div style="text-align:center"><span class="badge {{ o.badge_klasse }}">{{ o.badge }}</span></div>
-  </div>
-  <a class="rond" href="{{ url_for('index', maand=o.volgende) }}" aria-label="Volgende maand">›</a>
-</div>
-
 {% if bron == 'geen' %}
-<div class="oproep">
-  <strong>Nog geen MyManus-gegevens</strong>
-  Vul je gebruikersnaam en wachtwoord in bij Instellingen{% if not zelfstandig %}, of in de configuratie van de add-on{% endif %}. Daarna kun je vernieuwen.
+<p class="melding info">Nog geen MyManus-gegevens. <a href="{{ url_for('instellingen') }}">Vul ze in bij Instellingen.</a></p>
+{% endif %}
+{% if laatste_fout %}<p class="melding fout">{{ laatste_fout }}</p>{% endif %}
+
+<div class="kalender">
+  {% for dag in ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'] %}<span class="kop">{{ dag }}</span>{% endfor %}
+  {% for _ in range(k.leeg) %}<span></span>{% endfor %}
+  {% for dag in k.dagen %}
+  <button type="button" class="dag {{ dag.soort }}{% if dag.vandaag %} vandaag{% endif %}" data-dag="{{ dag.nummer }}" aria-pressed="{{ 'true' if dag.nummer == k.gekozen else 'false' }}" aria-label="{{ dag.weekdag }} {{ dag.nummer }}, {{ 'verlof aangevraagd' if dag.soort == 'aanvraag' else dag.label or 'vrij' }}{% if dag.vandaag %}, vandaag{% endif %}"><b>{{ dag.nummer }}</b><span>{{ dag.label }}</span></button>
+  {% endfor %}
 </div>
+{% if k.rooster == 'deels' %}
+<p class="noot">Rooster bekend tot en met {{ k.rooster_tot|kort }}</p>
+{% elif k.rooster == 'geen' %}
+<p class="noot">Voor deze maand is er nog geen rooster</p>
 {% endif %}
 
-{% if not o.heeft_perioden %}
-<div class="kaart"><p class="leeg">Er is nog geen contractperiode. Voeg er een toe bij Instellingen.</p></div>
-{% endif %}
-
-{% if potjes %}{% include "_potjes.html" %}{% endif %}
-
-{% set ns = namespace(saldo=false) %}
-{% for deel in o.werk %}
-<section class="kaart">
-  <h2>{{ deel.naam }} · uren {% if deel.definitief %}uit de afgesloten periode{% else %}die meetellen{% endif %}</h2>
-  <div class="statistiek">
-    <div><span class="cijfer">{{ (deel.uren + deel.verlof_uren)|uren }}</span><span class="bij">uur</span></div>
-    <div><span class="cijfer">{{ deel.gewerkte_dagen }}</span><span class="bij">dagen</span></div>
-    <div><span class="cijfer">{% if deel.vast_maandloon and o.maandregel %}{% if o.maandregel.plusmin is not none %}{{ o.maandregel.plusmin|uren_teken }}{% else %}—{% endif %}{% else %}{{ deel.plusmin|uren_teken }}{% endif %}</span><span class="bij">plus/min</span></div>
-  </div>
-  <p class="zacht">
-    Contract {{ deel.contracturen|uren }} uur per maand
-    {% if deel.verlof_uren %}· {{ deel.uren|uren }} uur op het rooster, {{ deel.verlof_uren|uren }} uur verlof zonder dienst{% endif %}
-  </p>
-  {% if deel.vast_maandloon and o.maandregel and o.maandregel.gewerkt is not none %}
-  {% set rij = o.maandregel %}
-  {% include "_optelsom.html" %}
-  {% endif %}
-  {% if deel.toeslagen and deel.toeslag_in_tijd %}
-  <p class="zacht">Toeslag: <strong>{{ deel.toeslag_verdiend|uu_mm }} uur</strong>, naar je saldo{% if not deel.onvolledig %} (≈ {{ deel.toeslag_bedrag|euro }} waard){% endif %}.
-    <small>Over {% for uren, pct, _b in deel.toeslagen %}{% if not loop.first %} en {% endif %}{{ uren|uu_mm }} uur à {{ pct|nummer }}%{% endfor %}. Niet uitbetaald, omgezet in tijd.</small></p>
-  {% endif %}
-  {% if deel.plusmin_manus is not none %}
-  <p class="zacht">Plus/min volgens MyManus deze maand: {{ deel.plusmin_manus|uren_teken }} uur.{% if deel.vast_maandloon and deel.toeslag_in_tijd and deel.toeslag_verdiend %} De toeslag in tijd komt daar nog bij.{% elif not deel.vast_maandloon %} Dat tellen we niet bij ons saldo op.{% endif %}</p>
-  {% endif %}
-  {% if deel.vast_maandloon and o.saldoregel and not ns.saldo %}
-  {% set ns.saldo = true %}
-  {% if o.saldoregel.cumulatief is not none %}
-  <p class="saldo-zin">Saldo dit jaar t/m {{ o.saldoregel.maandnaam }}: <strong>{{ o.saldoregel.cumulatief|uren_teken }} uur</strong></p>
-  {% if o.saldoregel.heeft_gepland %}
-  <p class="saldo-zin"><span class="markering">{{ o.saldoregel.gepland_uren|uren_teken }} uur nog gepland</span></p>
-  {% endif %}
-  {% if o.saldoregel.indicatie is not none %}
-  <p class="zacht">Indicatie: {{ o.saldoregel.indicatie|euro }}. Het saldo maal {{ o.saldoregel.uurloon|euro }} per uur, geen bedrag op de strook.</p>
-  {% endif %}
-  {% if o.saldoregel.manus_uren is not none %}
-  <p class="zacht">Volgens MyManus: {{ o.saldoregel.manus_uren|uren_teken }} uur{% if o.saldoregel.manus_maand %} (t/m {{ o.saldoregel.manus_maand }}){% endif %}. Dat lopende saldo kan een ander begin hebben dan januari van dit jaar.</p>
-  {% endif %}
-  {% endif %}
-  {% if not o.saldoregel.telt_mee %}
-  <p class="zacht">{{ o.saldoregel.deze_maand|capitalize }} heeft nog geen rooster en telt nog niet mee.</p>
-  {% endif %}
-  <p class="zacht"><a href="{{ url_for('saldo', jaar=o.jaar) }}">Saldo van {{ o.jaar }}</a></p>
-  {% endif %}
-</section>
-
-{% if deel.onvolledig %}
-<section class="kaart">
-  <h2>Salaris</h2>
-  <p class="leeg">Het uurloon van deze periode is nog leeg. Vul het in bij Instellingen, of zet daar een cao-loonschaal en een geboortedatum. Een lege periode neemt anders het uurloon van de vorige over.</p>
-</section>
-{% else %}
-<section class="kaart">
-  <h2>Salaris · {% if deel.loon_delen %}tarief wijzigt deze maand{% else %}{{ deel.uurloon|euro }} per uur{% endif %}{% if deel.uurloon_bron == 'cao' %} <small style="font-weight:400;color:var(--zacht)">volgens de cao-schaal</small>{% endif %}</h2>
-  {% if deel.loon_delen %}
-  {% for stuk in deel.loon_delen %}
-  <div class="regel">
-    <span class="links">{{ stuk.vanaf.day }}–{{ stuk.tot.day }} {{ maandnaam(deel.werk_jaar, deel.werk_maand).split()[0] }}<small>{{ stuk.uurloon|euro }} per uur{% if deel.vast_maandloon %} · {{ stuk.contracturen|uren }} contracturen naar rato, {{ stuk.dagen }} dagen{% else %} · {{ stuk.uren|uren }} uur{% endif %}</small></span>
-    <span class="getal">{{ stuk.salaris|euro }}</span>
-  </div>
-  {% endfor %}
-  {% elif deel.vast_maandloon %}
-  <div class="regel">
-    <span class="links">Vast maandloon<small>{{ deel.contracturen|uren }} uur × {{ deel.uurloon|euro }}, weekuren × 52/12</small></span>
-    <span class="getal">{{ deel.basis_bedrag|euro }}</span>
-  </div>
-  <p class="zacht">Plus- en minuren gaan naar het saldo, niet naar dit loon.</p>
+<div aria-live="polite">
+{% for dag in k.dagen %}
+<section class="paneel" id="dag-{{ dag.nummer }}"{% if dag.nummer != k.gekozen %} hidden{% endif %}>
+  <div class="boven"><span>{% if dag.vandaag %}Vandaag, {% endif %}{{ dag.weekdag }} {{ dag.nummer }}</span>{% if dag.uren %}<span>{{ dag.uren|uren_kort }} uur</span>{% endif %}</div>
+  {% if dag.soort == 'aanvraag' %}
+  <p class="groot">Verlof aangevraagd</p>
+  {% elif dag.soort == 'verlof' and dag.verlof %}
+  <p class="groot">{{ dag.verlof[0] }}</p>
   {% else %}
-  <div class="regel">
-    <span class="links">Salaris op uurbasis<small>{{ deel.uren|uren }} uur × {{ deel.uurloon|euro }}</small></span>
-    <span class="getal">{{ deel.salaris|euro }}</span>
-  </div>
-  {% endif %}
-  {% if not deel.toeslag_in_tijd %}
-  {% for uren, pct, bedrag in deel.toeslagen %}
-  <div class="regel">
-    <span class="links">Toeslag bijzondere uren<small>{{ uren|uu_mm }} uur à {{ pct|nummer }}%, uitbetaald</small></span>
-    <span class="getal">{{ bedrag|euro }}</span>
-  </div>
+  {% for dienst in dag.diensten %}
+  <p class="groot">{{ dienst.van }}–{{ dienst.tot }}</p>
+  <p>{% if dienst.afwezig %}Niet aanwezig{% if dienst.code %}, {{ dienst.code }}{% endif %}{% elif dag.soort == 'weg' %}{{ dienst.code or 'Afwezig' }}{% else %}{{ dienst.plek or 'Dienst' }}{% endif %}{% if dienst.pauze %} · {{ dienst.pauze }} min pauze{% endif %}</p>
+  {% else %}
+  <p class="groot">Vrij</p>
   {% endfor %}
+  {% for titel in dag.verlof %}<p>{{ titel }}</p>{% endfor %}
   {% endif %}
-  {% if deel.overwerk_125_uren > 0 %}
-  <div class="regel">
-    <span class="links">Overwerk, eerste uren<small>{{ deel.overwerk_125_uren|uren }} uur boven het gewone uurloon</small></span>
-    <span class="getal">{{ deel.overwerk_125_bedrag|euro }}</span>
-  </div>
+  {% if dag.vandaag and k.volgende and k.volgende.datum != dag.datum %}
+  <p>Volgende dienst {{ k.volgende.datum|kort }}, {{ k.volgende.van }}</p>
   {% endif %}
-  {% if deel.overwerk_150_uren > 0 %}
-  <div class="regel">
-    <span class="links">Overwerk, uren daarna<small>{{ deel.overwerk_150_uren|uren }} uur boven het gewone uurloon</small></span>
-    <span class="getal">{{ deel.overwerk_150_bedrag|euro }}</span>
-  </div>
-  {% endif %}
-  {% if deel.all_in %}
-  <div class="regel">
-    <span class="links">Uitbetaling uren verlof<small>{{ deel.flex_uren|uren }} uur × {{ deel.uurloon|euro }}, alleen bij all-in</small></span>
-    <span class="getal">{{ deel.flex_bedrag|euro }}</span>
-  </div>
-  {% endif %}
-  {% if deel.vakantiegeld %}
-  <div class="regel">
-    <span class="links">Vakantiegeld<small>8% over salaris plus uitbetaald verlof</small></span>
-    <span class="getal">{{ deel.vakantiegeld|euro }}</span>
-  </div>
-  {% elif deel.vakantiegeld_opbouw %}
-  <div class="regel">
-    <span class="links">Vakantiegeld opgebouwd<small>reservering, niet meegeteld in het netto{% if deel.heffing_opbouw > 0 %}. Bij uitbetaling ongeveer {{ deel.heffing_opbouw|euro }} loonheffing, tabel bijzondere beloningen{% endif %}</small></span>
-    <span class="getal">{{ deel.vakantiegeld_opbouw|euro }}</span>
-  </div>
-  {% endif %}
-  <div class="regel">
-    <span class="links">Pensioenpremie<small>grondslag {{ deel.grondslag|euro }}, franchise {{ deel.franchise|euro }}</small></span>
-    <span class="getal">−{{ deel.pensioen|euro }}</span>
-  </div>
-  <div class="regel">
-    <span class="links">Bruto</span>
-    <span class="getal">{{ deel.bruto|euro }}</span>
-  </div>
-  {% if deel.tabellen_jaar != deel.werk_jaar %}
-  <p class="melding waarschuwing">Voor {{ deel.werk_jaar }} zijn nog geen tabellen. Gerekend met de tabellen van {{ deel.tabellen_jaar }}.</p>
-  {% endif %}
-  <div class="regel">
-    <span class="links">Loonheffing<small>witte maandtabel van {{ deel.tabellen_jaar }}</small></span>
-    <span class="getal">−{{ deel.loonheffing|euro }}</span>
-  </div>
-  {% if deel.wga %}
-  <div class="regel">
-    <span class="links">WGA-premie<small>over het sv-loon, hetzelfde loon als de loonheffing</small></span>
-    <span class="getal">−{{ deel.wga|euro }}</span>
-  </div>
-  {% endif %}
-  <p class="netto">{{ deel.netto|euro }}</p>
-  <p class="zacht">Netto, schatting, over de uren van deze maand.</p>
 </section>
-{% endif %}
 {% endfor %}
+</div>
 
-<section class="kaart">
-  <h2>Eerstvolgende diensten</h2>
-  {% for dienst in o.eerstvolgende %}
-  <div class="dienst {% if dienst.vandaag %}vandaag{% endif %}">
-    <div>
-      <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }} {{ maandnaam(dienst.datum.year, dienst.datum.month).split()[0] }}</div>
-      <div class="zacht" style="margin:0">{{ dienst.afdeling or dienst.winkel }}{% if dienst.verlof %} · verlof{% elif dienst.afwezig %} · niet aanwezig{% elif dienst.uurcode_naam %} · {{ dienst.uurcode_naam }}{% endif %}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
-    </div>
-    <div class="tijden">{{ dienst.van }}–{{ dienst.tot }}<small style="display:block;color:var(--zacht)">{{ dienst.uren|uren }} uur</small></div>
-  </div>
-  {% else %}
-  <p class="leeg">Geen komende diensten in wat er is opgehaald.</p>
-  {% endfor %}
-</section>
+{% if o.heeft_perioden %}
+<div class="cijfers">
+  <div><span>Uren</span><strong>{{ o.totaal.uren|uren_kort }}</strong></div>
+  <a href="{{ url_for('saldo', jaar=o.jaar) }}"><span>Plus/min</span><strong>{% if o.totaal.plusmin is not none %}{{ o.totaal.plusmin|uren_kort(True) }}{% else %}—{% endif %}</strong></a>
+  <a href="{{ url_for('loon', maand='%04d-%02d'|format(o.jaar, o.maand)) }}"><span>Netto{% if o.badge_klasse != 'definitief' %}, geschat{% endif %}</span><strong>{% if o.totaal.netto is not none %}{{ o.totaal.netto|euro_rond }}{% else %}—{% endif %}</strong></a>
+</div>
+{% else %}
+<p class="melding info">Nog geen contract. <a href="{{ url_for('instellingen') }}">Voeg er een toe bij Instellingen.</a></p>
+{% endif %}
 
-<section class="kaart">
-  <h2>Verlof en vakantiegeld</h2>
-  <div class="statistiek">
-    <div><span class="cijfer">{% if o.verlof_nu is not none %}{{ o.verlof_nu|uren }}{% else %}—{% endif %}</span><span class="bij">uur verlof nu</span></div>
-    <div><span class="cijfer">{% if o.verlof_einde is not none %}{{ o.verlof_einde|uren }}{% else %}—{% endif %}</span><span class="bij">einde jaar</span></div>
-    <div><span class="cijfer">{{ o.vakantiegeld_open|euro }}</span><span class="bij">vakantiegeld</span></div>
-  </div>
-  <p class="zacht">Het vakantiegeld is wat er is opgebouwd en nog niet bij een mei hoort die al geweest is. Het telt niet mee in het netto. All-in perioden betalen het elke maand uit en bouwen dus niets op.</p>
-  <p class="zacht">De verlofgetallen hierboven komen uit MyManus. <a href="{{ url_for('verlof') }}">Het verlofsaldo</a> is de opbouw vanaf de startdatum van het contract.</p>
-  {% for vrij in o.verlof_komt %}
-  <div class="dienst">
-    <div class="wanneer">{{ vrij.titel or "Vrij" }}</div>
-    <div class="tijden">{{ vrij.van.day }} {{ maandnaam(vrij.van.year, vrij.van.month).split()[0] }}{% if vrij.tot != vrij.van %} – {{ vrij.tot.day }} {{ maandnaam(vrij.tot.year, vrij.tot.month).split()[0] }}{% endif %}</div>
-  </div>
-  {% endfor %}
-</section>
-
-<section class="kaart">
-  <h2>Rooster deze maand</h2>
-  {% for dienst in o.diensten %}
-  <div class="dienst {% if dienst.vandaag %}vandaag{% endif %}">
-    <div>
-      <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }}</div>
-      <div class="zacht" style="margin:0">{{ dienst.afdeling or "Dienst" }}{% if dienst.winkel %} · {{ dienst.winkel }}{% endif %}{% if dienst.verlof %} · verlof{% elif dienst.afwezig %} · niet aanwezig{% elif dienst.uurcode_naam %} · {{ dienst.uurcode_naam }}{% endif %}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
-    </div>
-    <div class="tijden">{{ dienst.van }}–{{ dienst.tot }}</div>
-  </div>
-  {% else %}
-  <p class="leeg">Deze maand staan er geen diensten in het opgeslagen rooster.</p>
-  {% endfor %}
-</section>
-
-<section class="kaart">
-  <h2>Synchronisatie</h2>
-  <p class="zacht" style="margin-top:0">Laatst gelukt: {{ laatste_sync }}{% if winkel %} · {{ winkel }}{% endif %}.</p>
-  {% if laatste_fout %}<p class="melding fout">{{ laatste_fout }}</p>{% endif %}
-  <form method="post" action="{{ url_for('vernieuwen') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit">Vernieuwen</button>
-  </form>
-  <p class="zacht">Standaard eens per paar uur, niet bij elke keer dat je deze pagina opent.</p>
-</section>
+<form class="bijgewerkt" method="post" action="{{ url_for('vernieuwen') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit">{{ icoon('vernieuw') }}<span>Bijgewerkt: {{ laatste_sync }}</span></button>
+</form>
+<script>
+  // Elke dag staat al in de pagina; tikken wisselt alleen welke je ziet.
+  (() => {
+    const dagen = document.querySelectorAll('.dag');
+    dagen.forEach((knop) => knop.addEventListener('click', () => {
+      dagen.forEach((ander) => {
+        const gekozen = ander === knop;
+        ander.setAttribute('aria-pressed', gekozen);
+        document.getElementById('dag-' + ander.dataset.dag).hidden = !gekozen;
+      });
+    }));
+  })();
+</script>
 {% endblock %}

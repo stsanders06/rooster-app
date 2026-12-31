@@ -1,8 +1,12 @@
 {% extends "_layout.html" %}
+{% from "_delen.html" import stuurknop %}
 {% block title %}Instellingen · Rooster{% endblock %}
+{% block kop %}
+<div class="stuur terug">{{ stuurknop(url_for('index'), 'links', 'Terug naar Maand') }}<h1>Instellingen</h1></div>
+{% endblock %}
 {% block inhoud %}
-<section class="kaart">
-  <h2>MyManus</h2>
+<details class="kaart" open>
+  <summary>MyManus</summary>
   {% if zelfstandig and bron == 'addon' %}
   <p>Inloggen staat in <code>data/options.json</code>, meegekomen uit Home Assistant{% if addon_naam %}, als {{ addon_naam }}{% endif %}. Haal gebruikersnaam en wachtwoord daar weg om ze hier in de app te beheren.</p>
   {% elif zelfstandig and bron == 'app' %}
@@ -12,7 +16,7 @@
   {% elif bron == 'app' %}
   <p>Inloggen is ingesteld in de app. Het wachtwoord staat in de gegevensmap van de add-on, niet versleuteld. Liever zet je het in de add-onconfiguratie, daar is het veld afgeschermd.</p>
   {% else %}
-  <p>Nog geen gebruikersnaam. Vul hem hier in{% if not zelfstandig %}, of — schoner — in de configuratie van de add-on. Het wachtwoordveld daar is afgeschermd{% endif %}.</p>
+  <p>Nog geen gebruikersnaam. Vul hem hieronder in{% if not zelfstandig %}, of in de configuratie van de add-on; daar is je wachtwoord afgeschermd{% endif %}.</p>
   {% endif %}
   {% if winkel %}<p class="zacht">Laatst gezien: {{ winkel }}{% if functie %} · {{ functie }}{% endif %}.</p>{% endif %}
   <p class="zacht">Laatst gelukt: {{ laatste_sync }}. Laatste poging: {{ laatste_poging }}. Automatisch elke {{ sync_uren }} uur.</p>
@@ -21,11 +25,11 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit">Nu vernieuwen</button>
   </form>
-</section>
+</details>
 
 {% if bron != 'addon' %}
-<section class="kaart">
-  <h2>Gegevens voor MyManus</h2>
+<details class="kaart"{% if bron == 'geen' %} open{% endif %}>
+  <summary>Gegevens voor MyManus</summary>
   <form method="post" action="{{ url_for('gegevens_opslaan') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label class="veld">Gebruikersnaam
@@ -36,12 +40,12 @@
     </label>
     <button type="submit">Opslaan</button>
   </form>
-</section>
+</details>
 {% endif %}
 
-<section class="kaart">
-  <h2>Cao-loonschaal</h2>
-  <p>Optioneel. De app vult dan een leeg uurloon met het bedrag uit de schaal van de Doe-het-zelfbranche. Tot en met 2026 gelden de bedragen van 1 juli 2026, en de leeftijdsstap gaat in in de maand van je verjaardag. Vanaf 1 januari 2027 gelden de nieuwe schaalbedragen, en een leeftijdsstap gaat in op de verjaardag zelf. Wisselt het tarief midden in de maand, dan rekent die maand met beide bedragen. Een uurloon dat je zelf intypt gaat voor. De geboortedatum blijft in de gegevens van deze add-on.</p>
+<details class="kaart">
+  <summary>Cao-loonschaal</summary>
+  <p>Laat je het uurloon bij je contract leeg, dan vult de app het bedrag uit de cao in. Dat verandert vanzelf mee met je leeftijd.</p>
   <form method="post" action="{{ url_for('loonschaal_opslaan') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="twee">
@@ -63,11 +67,11 @@
     {% endif %}
     <button type="submit">Loonschaal opslaan</button>
   </form>
-</section>
+</details>
 
-<section class="kaart">
-  <h2>Gedeelde iCloud-agenda</h2>
-  <p>De add-on zet je diensten in een agenda die je al hebt, bijvoorbeeld een gezinsagenda. Afspraken van anderen blijven staan. Alleen wat deze add-on zelf heeft gezet, wordt bij een volgende sync bijgewerkt of weggehaald.</p>
+<details class="kaart">
+  <summary>Gedeelde iCloud-agenda</summary>
+  <p>Zet je diensten in een agenda die je al hebt. Afspraken van anderen blijven staan.</p>
   <form method="post" action="{{ url_for('icloud_opslaan') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label class="veld">Apple-id (e-mail)
@@ -76,7 +80,7 @@
     <label class="veld">App-wachtwoord
       <input name="wachtwoord" type="password" autocomplete="current-password" placeholder="{% if icloud.heeft_wachtwoord %}leeg laten houdt het huidige{% else %}verplicht als je dit aanzet{% endif %}">
     </label>
-    <p class="zacht">Geen gewoon Apple-wachtwoord. Een app-wachtwoord maak je op <a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com</a>, onder Inloggen en beveiliging. Het staat in de gegevensmap van de add-on. Die map zit in een back-up van Home Assistant, tot je hier ontkoppelt.</p>
+    <p class="zacht">Maak een app-wachtwoord op <a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com</a>, onder Inloggen en beveiliging. Het wordt hier bewaard en zit ook in je back-up, tot je ontkoppelt.</p>
     <label class="vink"><input type="checkbox" name="aan" value="ja" {% if icloud.aan %}checked{% endif %}> Diensten naar deze agenda schrijven</label>
     {% if icloud.agenda_naam %}
     <p class="zacht">Gekozen agenda: {{ icloud.agenda_naam }}.</p>
@@ -147,13 +151,13 @@
     <button class="gevaar" type="submit">iCloud ontkoppelen</button>
   </form>
   {% endif %}
-</section>
+</details>
 
 <form method="post" action="{{ url_for('perioden_opslaan') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {% for periode in perioden %}
-  <section class="kaart">
-    <h2>Contract · {{ periode.naam or "zonder naam" }}</h2>
+  <details class="kaart"{% if not periode.naam or not periode.geldig_vanaf %} open{% endif %}>
+    <summary>Contract · {{ periode.naam or "zonder naam" }}</summary>
     <label class="veld">Naam
       <input name="naam_{{ loop.index0 }}" value="{{ periode.naam }}" required>
     </label>
@@ -176,12 +180,12 @@
     {% if periode.geerfd and not periode.uurloon %}
     <p class="zacht">Leeg uurloon: er geldt {{ periode.geerfd|euro }}, overgenomen van de vorige periode.</p>
     {% endif %}
-    <label class="vink"><input type="checkbox" name="all_in_{{ loop.index0 }}" value="ja" {% if periode.all_in %}checked{% endif %}> All-in: verlofuren worden uitbetaald in plaats van opgebouwd</label>
-    <label class="vink"><input type="checkbox" name="vast_maandloon_{{ loop.index0 }}" value="ja" {% if periode.vast_maandloon %}checked{% endif %}> Vast maandloon: contracturen × 52/12 × uurloon. Plus- en minuren gaan naar het saldo</label>
-    <label class="vink"><input type="checkbox" name="vakantiegeld_maandelijks_{{ loop.index0 }}" value="ja" {% if periode.vakantiegeld_maandelijks %}checked{% endif %}> Vakantiegeld elke maand, niet opgespaard tot mei</label>
-    <label class="vink"><input type="checkbox" name="toeslag_in_tijd_{{ loop.index0 }}" value="ja" {% if periode.toeslag_in_tijd %}checked{% endif %}> Toeslag omzetten in tijd: naar het plus/min-saldo, niet uitbetaald</label>
-    <div class="groep">
-      <h3>Verlof en vakantiegeld</h3>
+    <label class="vink"><input type="checkbox" name="all_in_{{ loop.index0 }}" value="ja" {% if periode.all_in %}checked{% endif %}> All-in: verlof wordt uitbetaald, niet opgebouwd</label>
+    <label class="vink"><input type="checkbox" name="vast_maandloon_{{ loop.index0 }}" value="ja" {% if periode.vast_maandloon %}checked{% endif %}> Vast maandloon: plus- en minuren gaan naar het saldo</label>
+    <label class="vink"><input type="checkbox" name="vakantiegeld_maandelijks_{{ loop.index0 }}" value="ja" {% if periode.vakantiegeld_maandelijks %}checked{% endif %}> Vakantiegeld elke maand uitbetaald</label>
+    <label class="vink"><input type="checkbox" name="toeslag_in_tijd_{{ loop.index0 }}" value="ja" {% if periode.toeslag_in_tijd %}checked{% endif %}> Toeslag in tijd, niet uitbetaald</label>
+    <details class="groep">
+      <summary>Verlof en vakantiegeld</summary>
       <div class="twee">
         <label class="veld">Flexverlof (%)
           <input inputmode="decimal" name="flex_verlof_percentage_{{ loop.index0 }}" value="{{ periode.flex_verlof_percentage }}">
@@ -190,10 +194,10 @@
           <input inputmode="decimal" name="vakantiegeld_percentage_{{ loop.index0 }}" value="{{ periode.vakantiegeld_percentage }}">
         </label>
       </div>
-      <p class="zacht">Flexverlof telt alleen mee als all-in aan staat. Vakantiegeld gaat over het salaris plus dat verlof, niet over de toeslag.</p>
-    </div>
-    <div class="groep">
-      <h3>Pensioen en WGA</h3>
+      <p class="zacht">Flexverlof telt alleen mee bij all-in.</p>
+    </details>
+    <details class="groep">
+      <summary>Pensioen en WGA</summary>
       <div class="twee">
         <label class="veld">Pensioen (%)
           <input inputmode="decimal" name="pensioen_percentage_{{ loop.index0 }}" value="{{ periode.pensioen_percentage }}">
@@ -210,10 +214,10 @@
           <input inputmode="decimal" name="wga_percentage_{{ loop.index0 }}" value="{{ periode.wga_percentage }}">
         </label>
       </div>
-      <p class="zacht">De franchise gaat naar rato van je uren tegenover een fulltime maand. 6,1875% is het werknemersdeel detailhandel 2026. De WGA-premie werknemer is standaard 0,808% over het sv-loon. De werkgever verhaalt daarmee de premie voor het WGA-hiaat. Een ander jaar zet je in een eigen contractperiode.</p>
-    </div>
-    <div class="groep">
-      <h3>Toeslag</h3>
+      <p class="zacht">Voor een nieuw jaar met andere bedragen maak je een nieuwe contractperiode.</p>
+    </details>
+    <details class="groep">
+      <summary>Toeslag</summary>
       <div class="twee">
         <label class="veld">Nacht tot
           <input type="time" name="nacht_tot_{{ loop.index0 }}" value="{{ periode.nacht_tot }}">
@@ -246,10 +250,10 @@
           <input inputmode="decimal" name="feestdag_percentage_{{ loop.index0 }}" value="{{ periode.feestdag_percentage }}">
         </label>
       </div>
-      <p class="zacht">Maandag tot en met zaterdag tot het nachttijdstip, maandag tot en met vrijdag vanaf het avondtijdstip, en zaterdag vanaf het zaterdagtijdstip tot en met zondag. Een feestdag vervangt die percentages. Een afgesloten maand gebruikt de toeslag uit MyManus.</p>
-    </div>
-    <div class="groep">
-      <h3>Overwerk</h3>
+      <p class="zacht">Avond geldt op maandag tot en met vrijdag. Een feestdag vervangt de andere percentages.</p>
+    </details>
+    <details class="groep">
+      <summary>Overwerk</summary>
       <label class="vink"><input type="checkbox" name="overwerk_{{ loop.index0 }}" value="ja" {% if periode.overwerk %}checked{% endif %}> Overwerktoeslag boven 9 uur op een dag of gemiddeld 40 uur per week</label>
       <div class="twee">
         <label class="veld">Daggrens (uur)
@@ -275,13 +279,13 @@
           <input inputmode="decimal" name="overwerk_daarna_percentage_{{ loop.index0 }}" value="{{ periode.overwerk_daarna_percentage }}">
         </label>
       </div>
-      <p class="zacht">125% is het hele tarief. Het uur zit al in het salaris, dus er komt 25% bij, en daarna 50%. Uren tussen je contract en deze grenzen blijven op het gewone uurloon. Een afgesloten maand rekent dit niet apart.</p>
-    </div>
+      <p class="zacht">125% is het hele tarief: het uur zelf zit al in je salaris.</p>
+    </details>
     <div class="knoppen">
       <button type="submit" name="actie" value="opslaan">Opslaan</button>
       <button class="gevaar" type="submit" name="actie" value="weg-{{ loop.index0 }}">Verwijderen</button>
     </div>
-  </section>
+  </details>
   {% else %}
   <section class="kaart"><p class="leeg">Geen contractperioden.</p></section>
   {% endfor %}
@@ -290,23 +294,30 @@
   </div>
 </form>
 
-<section class="kaart">
-  <h2>Bronnen</h2>
-  <p class="zacht">De standaardbedragen komen uit deze openbare stukken. In de instellingen hierboven kun je ze aanpassen.</p>
+<details class="kaart">
+  <summary>Bronnen</summary>
+  <p class="zacht">Hier komen de standaardbedragen vandaan.</p>
   <ul>
     {% for bron in bronnen %}
     <li><a href="{{ bron.url }}">{{ bron.naam }}</a></li>
     {% endfor %}
   </ul>
-</section>
+</details>
 {% if zelfstandig %}
-<section class="kaart">
-  <h2>Uitloggen</h2>
+<details class="kaart">
+  <summary>Uitloggen</summary>
   <p class="zacht">Wachtwoord vergeten? Wis op de Pi het bestand <code>data/toegang.json</code> en kies bij het openen een nieuw.</p>
   <form method="post" action="{{ url_for('uitloggen') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="secundair">Uitloggen</button>
   </form>
-</section>
+</details>
 {% endif %}
+<p class="noot">Rooster {{ versie }} · alleen lezen, er gaat niets terug naar MyManus.</p>
+<script>
+  // Een verplicht veld in een dichtgeklapt deel kan de browser niet aanwijzen.
+  document.addEventListener('invalid', (e) => {
+    for (let deel = e.target.closest('details'); deel; deel = deel.parentElement.closest('details')) deel.open = true;
+  }, true);
+</script>
 {% endblock %}

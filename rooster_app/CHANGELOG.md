@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.14.0
+
+- De app heeft een nieuw uiterlijk en een andere opbouw, met drie schermen:
+  Maand, Saldo en Loon. Er staat veel minder tekst. Uitleg zit achter
+  "Hoe werkt dit?".
+- Maand is een kalender. Je ziet in één keer wanneer je vroeg werkt, laat
+  werkt of vrij bent. Tik op een dag voor de tijden.
+- Saldo toont plus/min en verlof onder elkaar, met een balk rond nul. Je
+  ziet meteen welke van de twee in de min staat.
+- Loon heeft een eigen scherm: het netto groot, en wat erbij en eraf gaat.
+- Verlof staat onder Saldo. Instellingen zit achter het knopje rechtsboven
+  en is in delen die je openklapt.
+
 ## 1.13.0
 
 - Vanaf januari 2027 rekent de app met de loonheffingstabellen van 2027.
@@ -15,9 +28,8 @@
 - Kan de huidige week niet worden opgehaald, of een latere week die er al
   stond, dan krijg je daar een melding van.
 - Een onmogelijk jaar in het adres geeft geen foutpagina meer.
-- Plus/min en verlofsaldo staan naast elkaar op het maandscherm en onder
-  Saldo, met uitleg welk potje waarom in de min staat. Onder Saldo zie je de
-  hele optelsom: gewerkt, verlof, toeslag en contract. Telt MyManus een
+- Plus/min en verlofsaldo staan bij elkaar, zodat je ziet welk potje in de
+  min staat. Onder Saldo zie je de hele optelsom: gewerkt, verlof, toeslag en contract. Telt MyManus een
   afgesloten maand anders, dan staat dat verschil erbij.
 - Is het rooster van een maand maar half binnen, dan telt het contract ook
   maar tot die dag. Eerst stond zo'n maand tientallen uren in de min.

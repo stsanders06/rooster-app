@@ -628,7 +628,16 @@ def bouw_maand(
     )
     # Twee vaste contracten in één maand hebben elk hun eigen plus/min; de
     # maandregel is dan de som en past niet bij één van beide kaarten.
-    een_vast = sum(1 for deel in werk if deel.vast_maandloon) == 1
+    vast = [deel.vast_maandloon for deel in werk]
+    een_vast = sum(vast) == 1
+    regel = next((rij for rij in saldo_jaar.maanden if rij.maand == maand), None)
+    if werk and all(vast):
+        plusmin = regel.plusmin if regel else None
+    elif len(werk) == 1:
+        plusmin = werk[0].plusmin
+    else:
+        # Uurloon en maandloon door elkaar: dan is er geen gezamenlijk plus/min.
+        plusmin = None
     return {
         "jaar": jaar,
         "maand": maand,
@@ -647,7 +656,13 @@ def bouw_maand(
         "vakantiegeld_open": vakantiegeld_open(opbouwdelen, vandaag),
         "heeft_perioden": bool(perioden),
         "saldoregel": saldo_jaar.regel_voor(maand),
-        "maandregel": next((rij for rij in saldo_jaar.maanden if rij.maand == maand), None) if een_vast else None,
+        "maandregel": regel if een_vast else None,
+        "totaal": {
+            "uren": rond_uren(sum((deel.uren + deel.verlof_uren for deel in werk), Decimal(0))),
+            "plusmin": plusmin,
+            "netto": None if not werk or any(deel.onvolledig for deel in werk)
+            else _geld(sum((deel.netto for deel in werk), Decimal(0))),
+        },
     }
 
 

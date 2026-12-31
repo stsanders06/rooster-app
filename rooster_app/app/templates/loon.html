@@ -1,0 +1,80 @@
+{% extends "_layout.html" %}
+{% from "_delen.html" import stuurknop, instellingenknop, maandtitel %}
+{% block title %}Loon {{ o.titel }} · Rooster{% endblock %}
+{% macro post(naam, bedrag, soort='erbij', bij='') %}
+<div class="post {{ soort }}"><i aria-hidden="true"></i><span>{{ naam }}{% if bij %}<small>{{ bij }}</small>{% endif %}</span><strong>{{ bedrag }}</strong></div>
+{% endmacro %}
+{% block kop %}
+{{ maandtitel(o, dit_jaar) }}
+<div class="stuur">
+  {{ stuurknop(url_for('loon', maand=o.vorige), 'links', 'Vorige maand') }}
+  {{ stuurknop(url_for('loon', maand=o.volgende), 'rechts', 'Volgende maand') }}
+  {{ instellingenknop() }}
+</div>
+{% endblock %}
+{% block inhoud %}
+<section class="netto">
+  <div class="boven"><span>Netto</span><span>{{ 'geschat' if o.badge_klasse == 'geschat' else o.badge }}</span></div>
+  <p>{% if o.totaal.netto is not none %}{{ o.totaal.netto|euro }}{% else %}—{% endif %}</p>
+</section>
+
+{% if not o.werk %}
+<p class="melding info">Voor deze maand is er geen contract. <a href="{{ url_for('instellingen') }}">Voeg er een toe bij Instellingen.</a></p>
+{% endif %}
+{% for deel in o.werk %}
+<section class="posten">
+  {% if o.werk|length > 1 %}<h2>{{ deel.naam }}</h2>{% endif %}
+  {% if deel.onvolledig %}
+  <p class="melding info">Je uurloon ontbreekt nog. <a href="{{ url_for('instellingen') }}">Vul het in bij Instellingen.</a></p>
+  {% else %}
+  {% if deel.tabellen_jaar != deel.werk_jaar %}
+  <p class="melding waarschuwing">Voor {{ deel.werk_jaar }} zijn er nog geen belastingtabellen. Dit is gerekend met de tabellen van {{ deel.tabellen_jaar }}.</p>
+  {% endif %}
+  {% if deel.loon_delen %}
+  {% for stuk in deel.loon_delen %}
+  {{ post(('Vast maandloon' if deel.vast_maandloon else 'Salaris') ~ ', ' ~ stuk.vanaf.day ~ ' t/m ' ~ stuk.tot.day, stuk.salaris|euro, bij=stuk.uurloon|euro ~ ' per uur') }}
+  {% endfor %}
+  {% elif deel.vast_maandloon %}
+  {{ post('Vast maandloon', deel.basis_bedrag|euro) }}
+  {% else %}
+  {{ post('Salaris', deel.salaris|euro, bij=deel.uren|uren_kort ~ ' uur') }}
+  {% endif %}
+  {% if not deel.toeslag_in_tijd %}
+  {% for uren, pct, bedrag in deel.toeslagen %}
+  {{ post('Toeslag ' ~ pct|nummer ~ '%', bedrag|euro, bij=uren|uu_mm ~ ' uur') }}
+  {% endfor %}
+  {% endif %}
+  {% if deel.overwerk_125_uren > 0 %}{{ post('Overwerk, eerste uren', deel.overwerk_125_bedrag|euro, bij=deel.overwerk_125_uren|uren_kort ~ ' uur') }}{% endif %}
+  {% if deel.overwerk_150_uren > 0 %}{{ post('Overwerk, daarna', deel.overwerk_150_bedrag|euro, bij=deel.overwerk_150_uren|uren_kort ~ ' uur') }}{% endif %}
+  {% if deel.all_in %}{{ post('Verlof, uitbetaald', deel.flex_bedrag|euro, bij=deel.flex_uren|uren_kort ~ ' uur') }}{% endif %}
+  {% if deel.vakantiegeld %}{{ post('Vakantiegeld', deel.vakantiegeld|euro) }}{% endif %}
+  {{ post('Pensioen', '−' ~ deel.pensioen|euro, 'eraf') }}
+  {{ post('Loonheffing', '−' ~ deel.loonheffing|euro, 'eraf') }}
+  {% if deel.wga %}{{ post('WGA-premie', '−' ~ deel.wga|euro, 'eraf') }}{% endif %}
+  {% if deel.toeslagen and deel.toeslag_in_tijd %}{{ post('Toeslag in tijd', deel.toeslag_verdiend|uu_mm ~ ' uur', 'tijd', 'gaat naar je plus/min') }}{% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if o.werk %}
+{% set laatste = o.werk|last %}
+<div class="tegels">
+  <section><h2>Vakantiegeld</h2><strong>{{ o.vakantiegeld_open|euro_rond }}</strong><span>bruto, gespaard</span></section>
+  <section><h2>Uurloon</h2><strong>{% if laatste.uurloon is not none and not laatste.onvolledig %}{{ laatste.uurloon|euro }}{% else %}—{% endif %}</strong><span>{% if laatste.loon_delen %}wijzigt deze maand{% elif laatste.uurloon_bron == 'cao' %}volgens de cao{% else %}bruto{% endif %}</span></section>
+</div>
+
+{% if o.totaal.netto is not none %}
+<details class="uitleg">
+  <summary>Hoe is dit berekend?</summary>
+  {% for deel in o.werk %}
+  {% if o.werk|length > 1 %}<p><strong>{{ deel.naam }}</strong></p>{% endif %}
+  {% if deel.vast_maandloon and not deel.loon_delen %}<p>Maandloon: {{ deel.contracturen|uren_kort }} uur × {{ deel.uurloon|euro }}. Plus- en minuren gaan naar je saldo, niet naar je loon.</p>{% endif %}
+  <p>Bruto: {{ deel.bruto|euro }}. Pensioen gaat over {{ deel.grondslag|euro }}, na aftrek van {{ deel.franchise|euro }} franchise.</p>
+  <p>Loonheffing komt uit de witte maandtabel van {{ deel.tabellen_jaar }}.{% if deel.wga %} De WGA-premie gaat over hetzelfde loon.{% endif %}</p>
+  {% if deel.toeslagen %}<p>Toeslag{% if deel.toeslag_in_tijd %} in tijd{% endif %}: {% for uren, pct, _b in deel.toeslagen %}{% if not loop.first %} en {% endif %}{{ uren|uu_mm }} uur à {{ pct|nummer }}%{% endfor %}.</p>{% endif %}
+  {% if deel.vakantiegeld_opbouw %}<p>Je spaart deze maand {{ deel.vakantiegeld_opbouw|euro }} vakantiegeld. Dat telt niet mee in het netto.{% if deel.heffing_opbouw > 0 %} Bij uitbetaling gaat er ongeveer {{ deel.heffing_opbouw|euro }} loonheffing af.{% endif %}</p>{% endif %}
+  {% endfor %}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

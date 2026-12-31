@@ -11,7 +11,7 @@ from decimal import Decimal
 
 import opslag
 from conftest import INGRESS
-from main import _uren
+from main import _uren_kort
 from salaris import periode_uit_dict, rond_uren, standaard_periode_dicts
 from verlofopbouw import opbouw_uren, verlofstand
 
@@ -643,25 +643,23 @@ def test_verlofpagina_toont_negatief_saldo_en_saldo_op_datum(client, monkeypatch
     html = _pagina(client)
     assert "Saldo op datum" in html
     assert 'name="op"' in html
-    assert "in de min" in html
+    assert "In de min" in html
     assert "negatief" in html
-    assert _uren(nu.saldo) in html
-    assert "uit MyManus" in html
+    assert _uren_kort(nu.saldo) in html
     assert "geschat" in html
     assert "telt nog niet mee" in html
-    assert 'href="/verlof"' in html
 
     einde = _stand(date(2026, 12, 31), [
         _vrij(date(2026, 10, 5), minuten=360),
         _vrij(date(2026, 12, 21), date(2026, 12, 24), aangevraagd=True),
     ])
     later = _pagina(client, "?op=2026-12-31")
-    assert f"{_uren(einde.verwacht)} uur" in later
+    assert f"{_uren_kort(einde.verwacht)} uur" in later
     assert "telt nog niet mee" not in later
-    assert "inclusief aangevraagd verlof tot die datum" in later
+    assert "Verwacht op do 31 dec" in later
 
-    maand = client.get("/", headers=INGRESS).get_data(as_text=True)
-    assert "Het verlofsaldo" in maand
+    saldo = client.get("/saldo", headers=INGRESS).get_data(as_text=True)
+    assert 'href="/verlof"' in saldo
 
 
 def _verlofrij(van, tot, uniek):
@@ -674,8 +672,7 @@ def test_verlofpagina_telt_vrije_dagen_in_een_bekende_week_niet_mee(client, monk
     opslag.vervang_week(maandag, date(2026, 11, 8), _werkweek(maandag))
     opslag.vervang_verlof_van_jaren([2026], [_verlofrij(maandag, date(2026, 11, 8), "verlof-id-week")])
     html = _pagina(client)
-    assert "30,00 uur" in html
-    assert "opgenomen · uit het rooster" in html
+    assert "<strong>30 u</strong>" in html
     assert "· geschat" not in html
 
 
@@ -685,7 +682,7 @@ def test_verlofpagina_schat_een_week_met_alleen_een_komende_dienst(client, monke
     opslag.bewaar_diensten(_werkweek(date(2026, 11, 9), (0,)))
     opslag.vervang_verlof_van_jaren([2026], [_verlofrij(date(2026, 11, 9), date(2026, 11, 15), "verlof-id-week")])
     html = _pagina(client)
-    assert "30,00 uur" in html
+    assert "<strong>30 u</strong>" in html
     assert "· deels geschat" in html
 
 
@@ -697,7 +694,7 @@ def test_verlofpagina_gebruikt_de_add_on_opties(client, monkeypatch):
         encoding="utf-8",
     )
     html = _pagina(client)
-    assert "Opbouw is 100 uur per kalenderjaar, per dag, vanaf 1 maart 2027." in html
+    assert "Je bouwt 100 uur per jaar op, vanaf 1 maart 2027." in html
 
 
 def test_verlof_zonder_ingress_blijft_dicht(client):

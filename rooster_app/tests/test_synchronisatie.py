@@ -590,17 +590,15 @@ def test_oudere_afgesloten_maand_wordt_een_keer_opgehaald(monkeypatch, client):
     assert per_id[8001]["manus_begin_minuten"] is None
     assert per_id[8001]["manus_eind_minuten"] is None
 
-    augustus_html = client.get("/?maand=2026-08", headers=INGRESS).get_data(as_text=True)
-    assert "definitief" in augustus_html
-    assert "gepland/geschat" not in augustus_html
-    assert "uit de afgesloten periode" in augustus_html
-    assert "80,00" in augustus_html
-    september_html = client.get("/?maand=2026-09", headers=INGRESS).get_data(as_text=True)
-    assert "definitief" in september_html
-    assert "90,00" in september_html
-    oktober_html = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
-    assert "gepland/geschat" in oktober_html
-    assert "die meetellen" in oktober_html
+    def scherm(maand, pad="/"):
+        return client.get(f"{pad}?maand={maand}", headers=INGRESS).get_data(as_text=True)
+
+    assert "definitief" in scherm("2026-08", "/loon")
+    assert "<strong>80</strong>" in scherm("2026-08")
+    assert "definitief" in scherm("2026-09", "/loon")
+    assert "<strong>90</strong>" in scherm("2026-09")
+    assert "Netto, geschat" in scherm("2026-10")
+    assert "Netto, geschat" not in scherm("2026-09")
 
     nep.aanroepen.clear()
     opnieuw = _sync(nep)
