@@ -1,77 +1,79 @@
 {% extends "_layout.html" %}
+{% from "_delen.html" import stuurknop, instellingenknop, rij, nulbalk %}
 {% block title %}Saldo {{ s.jaar }} · Rooster{% endblock %}
-{% block inhoud %}
-<div class="maandkop">
-  <a class="rond" href="{{ url_for('saldo', jaar=s.vorig_jaar) }}" aria-label="Vorig jaar">‹</a>
-  <div>
-    <h1>Saldo {{ s.jaar }}</h1>
-  </div>
-  <a class="rond" href="{{ url_for('saldo', jaar=s.volgend_jaar) }}" aria-label="Volgend jaar">›</a>
+{% block kop %}
+<h1>Saldo {{ s.jaar }}</h1>
+<div class="stuur">
+  {{ stuurknop(url_for('saldo', jaar=s.vorig_jaar), 'links', 'Vorig jaar') }}
+  {{ stuurknop(url_for('saldo', jaar=s.volgend_jaar), 'rechts', 'Volgend jaar') }}
+  {{ instellingenknop() }}
 </div>
-
-<section class="kaart">
-  <h2>Urensaldo</h2>
-  <p class="zacht">Alleen een periode met vast maandloon. Verlof telt één keer: staan er diensten in de verlofreeks, dan alleen die uren. Een reeks zonder dienst telt de geboekte uren, of anders alleen weekdagen die je gewoonlijk werkt. Een afgesloten maand gebruikt het plus/min van MyManus. Staat de toeslag op omzetten in tijd, dan telt die mee. De rest staat op het rooster en is gepland. Het jaar begint weer op nul.</p>
-  {% if not s.maanden %}
-  <p class="leeg">In {{ s.jaar }} is er geen periode met vast maandloon.</p>
+{% endblock %}
+{% block inhoud %}
+<section class="blok">
+  <div class="blokkop"><h2>Plus/min</h2><span class="getal">{% if plusmin is not none %}{{ plusmin|uren_kort(True) }} u{% else %}—{% endif %}</span></div>
+  {% if s.opbouw %}
+  {% set som = s.opbouw %}
+  {% set tm = s.maanden|selectattr('meegenomen')|list|last %}
+  <p class="sub">Tot en met {{ tm.naam }}{% if s.projectie_heeft_gepland %}, waarvan {{ s.projectie_gepland|uren_kort(True) }} gepland{% endif %}</p>
+  {{ nulbalk(plusmin, schaal, 'uren') }}
+  {{ rij('Gewerkt', som.gewerkt|uren_kort) }}
+  {{ rij('Verlof', som.verlof|uren_kort(True)) }}
+  {% if som.toeslag %}{{ rij('Toeslag in tijd', som.toeslag|uren_kort(True)) }}{% endif %}
+  {{ rij('Contract', '−' ~ som.contract|uren_kort) }}
+  {% if som.manus_verschil %}{{ rij('Verschil met MyManus', som.manus_verschil|uren_kort(True)) }}{% endif %}
+  {% if som.manus_verschil < 0 and som.verlof > 0 %}
+  <p class="melding waarschuwing">MyManus telt je verlof misschien niet als gewerkt. Vraag dat na bij je werkgever.</p>
+  {% endif %}
+  {% elif s.maanden %}
+  <p class="sub">Er zijn dit jaar nog geen uren.</p>
   {% else %}
-  {% for rij in s.maanden %}
-  <div class="saldo-rij">
-    <div class="saldo-kopregel">
-      <h3>{{ rij.naam }}</h3>
-      {% if rij.status == 'definitief' %}
-      <span class="markering definitief">definitief</span>
-      {% elif rij.status == 'gepland' %}
-      <span class="markering">gepland</span>
-      {% else %}
-      <span class="markering leeg">geen rooster</span>
-      {% endif %}
-    </div>
-    <dl class="saldo-getallen">
-      <div>
-        <dt>Contract</dt>
-        <dd>{{ rij.contracturen|uren }}{% if rij.naar_rato %}<small>naar rato</small>{% endif %}</dd>
-      </div>
-      <div>
-        <dt>Gewerkt</dt>
-        <dd>{% if rij.gewerkt is not none %}{{ rij.gewerkt|uren }}{% else %}—{% endif %}</dd>
-      </div>
-      <div>
-        <dt>Plus/min</dt>
-        <dd>{% if rij.plusmin is not none %}{{ rij.plusmin|uren_teken }}{% else %}—{% endif %}</dd>
-      </div>
-      <div>
-        <dt>Saldo</dt>
-        <dd>{% if rij.cumulatief is not none %}{{ rij.cumulatief|uren_teken }}{% else %}—{% endif %}</dd>
-      </div>
-    </dl>
-    {% if rij.toeslag_uren %}
-    <p class="zacht">Toeslag in tijd: {{ rij.toeslag_uren|uu_mm }} uur, meegeteld in plus/min.</p>
-    {% endif %}
-    {% if rij.manus_plusmin is not none or rij.manus_eind is not none %}
-    <p class="zacht">Volgens MyManus:{% if rij.manus_plusmin is not none %} plus/min {{ rij.manus_plusmin|uren_teken }}{% endif %}{% if rij.manus_eind is not none %} · saldo {{ rij.manus_eind|uren_teken }}{% endif %}.</p>
-    {% endif %}
-  </div>
-  {% endfor %}
+  <p class="sub">In {{ s.jaar }} heb je geen contract met vast maandloon.</p>
   {% endif %}
 </section>
+
+{% if verlof %}
+<section class="blok">
+  <div class="blokkop"><h2>Verlof</h2><span class="getal">{{ verlof.saldo|uren_kort(True) }} u</span></div>
+  <p class="sub">{% if weer_nul %}Op nul rond {{ weer_nul.day }} {{ maandnaam(weer_nul.year, weer_nul.month) }}{% elif verlof.saldo < 0 %}Meer opgenomen dan opgebouwd{% else %}Dit kun je nog opnemen{% endif %}</p>
+  {{ nulbalk(verlof.saldo, schaal, 'vrij') }}
+  {{ rij('Opgebouwd', verlof.opgebouwd|uren_kort) }}
+  {{ rij('Opgenomen', '−' ~ verlof.opgenomen|uren_kort if verlof.opgenomen else '0') }}
+  {% if verlof.goedgekeurd_later %}{{ rij('Komt nog, goedgekeurd', '−' ~ verlof.goedgekeurd_later|uren_kort, 'later') }}{% endif %}
+  {% if verlof.openstaand %}{{ rij('Aangevraagd', '−' ~ verlof.openstaand|uren_kort, 'later') }}{% endif %}
+  <a class="knop secundair" href="{{ url_for('verlof') }}">Al je verlof</a>
+</section>
+{% endif %}
 
 {% if s.maanden %}
-<section class="kaart">
-  <h2>Einde van het jaar</h2>
-  {% if s.projectie is not none %}
-  <div class="regel">
-    <span class="links">Saldo eind {{ s.jaar }}{% if s.projectie_heeft_gepland %}<small>waarvan {{ s.projectie_gepland|uren_teken }} uur nog gepland</small>{% endif %}</span>
-    <span class="getal">{{ s.projectie|uren_teken }} uur</span>
-  </div>
-  {% if s.projectie_indicatie is not none %}
-  <p class="zacht">Indicatie: {{ s.projectie_indicatie|euro }}. Het saldo maal {{ s.projectie_uurloon|euro }} per uur, geen bedrag op de strook.</p>
-  {% endif %}
+<section class="blok">
+  <h2>Per maand</h2>
+  {% for regel in s.maanden %}
+  {% if regel.meegenomen %}
+  <details class="maandrij">
+    <summary><span>{{ regel.naam }}<small>{{ regel.status }}{% if regel.rooster_tot %}, tot en met {{ regel.rooster_tot|kort }}{% endif %}</small></span><strong>{{ regel.plusmin|uren_kort(True) }}</strong></summary>
+    {{ rij('Gewerkt', regel.zonder_verlof|uren_kort) }}
+    {% if regel.verlof %}{{ rij('Verlof', regel.verlof|uren_kort(True)) }}{% endif %}
+    {% if regel.toeslag_uren %}{{ rij('Toeslag in tijd', regel.toeslag_uren|uren_kort(True)) }}{% endif %}
+    {{ rij('Contract, naar rato' if regel.naar_rato else 'Contract', '−' ~ regel.contracturen|uren_kort) }}
+    {% if regel.manus_verschil %}{{ rij('Verschil met MyManus', regel.manus_verschil|uren_kort(True)) }}{% endif %}
+    {{ rij('Saldo na deze maand', regel.cumulatief|uren_kort(True)) }}
+    {% if regel.manus_plusmin is not none %}{{ rij('Plus/min in MyManus', regel.manus_plusmin|uren_kort(True), 'later') }}{% endif %}
+    {% if regel.manus_eind is not none %}{{ rij('Saldo in MyManus', regel.manus_eind|uren_kort(True), 'later') }}{% endif %}
+  </details>
   {% else %}
-  <p class="leeg">Er zijn dit jaar nog geen uren om op te tellen.</p>
+  <div class="maandrij leeg"><span>{{ regel.naam }}<small>geen rooster</small></span><strong>—</strong></div>
   {% endif %}
-  {% if s.rooster_zin %}<p class="zacht">{{ s.rooster_zin }}</p>{% endif %}
-  <p class="zacht">Volgens de cao wordt het saldo uiterlijk eind december verrekend; vraag je werkgever hoe minuren worden behandeld.</p>
+  {% endfor %}
 </section>
+
+<details class="uitleg">
+  <summary>Hoe werkt dit?</summary>
+  <p>Plus/min is gewerkt plus verlof, min je contract. Verlof telt als gewerkt, dus daar hoor je niet door in de min te komen.</p>
+  <p>Verlof is opgebouwd min opgenomen. Neem je meer op dan je hebt opgebouwd, dan sta je daar in de min.</p>
+  <p>Plus/min begint elk jaar op nul. Volgens de cao wordt het uiterlijk eind december verrekend; vraag je werkgever hoe het met minuren gaat.</p>
+  {% if s.projectie_indicatie is not none %}<p>Je plus/min van nu is ongeveer {{ s.projectie_indicatie|euro }} waard, bij {{ s.projectie_uurloon|euro }} per uur. Dat staat niet op je strook.</p>{% endif %}
+  <p>Het saldo in MyManus kan anders zijn, omdat het niet altijd in januari begint.</p>
+</details>
 {% endif %}
 {% endblock %}

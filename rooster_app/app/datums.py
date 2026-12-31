@@ -75,7 +75,9 @@ def parse_maand(sleutel: str) -> tuple[int, int] | None:
         jaar, maand = int(jaar_tekst), int(maand_tekst)
     except (ValueError, AttributeError):
         return None
-    if maand < 1 or maand > 12:
+    # Zelfde grenzen als het jaar op de saldopagina. Jaar 0 bestaat niet als
+    # datum en gaf een foutpagina.
+    if maand < 1 or maand > 12 or jaar < 1990 or jaar > 2100:
         return None
     return jaar, maand
 

@@ -1,349 +1,302 @@
 <!DOCTYPE html>
+{% from "_delen.html" import icoon %}
 <html lang="nl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#03a9f4">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d0f1a" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
 <title>{% block title %}Rooster{% endblock %}</title>
+<link rel="preload" href="{{ url_for('static', filename='figtree.woff2') }}" as="font" type="font/woff2" crossorigin>
 <style>
+  /* Het lettertype zit in de app: zo hoeft er niets van buiten te komen. */
+  @font-face {
+    font-family: Figtree;
+    src: url("{{ url_for('static', filename='figtree.woff2') }}") format("woff2");
+    font-weight: 300 900;
+    font-display: swap;
+  }
   :root {
-    --accent: #03a9f4;
-    --accent-donker: #0277a8;
-    --accent-zacht: #e7f5fd;
-    --op-accent: #fff;
-    --bg: #eef1f4;
-    --kaart: #fff;
-    --tekst: #1c2430;
-    --zacht: #5c6775;
-    --lijn: #e6eaef;
-    --rand: #d5dbe3;
-    --veld: #fff;
-    --ok: #1b7f4a;
-    --ok-zacht: #e5f6ec;
-    --info: #0b5f86;
-    --info-zacht: #e5f4fb;
-    --waarschuwing: #8a5a00;
-    --waarschuwing-zacht: #fff6df;
+    --bg: #fff;
+    --tekst: #2a0f25;
+    --zacht: #6d5a68;
+    --lijn: #eee6ec;
+    --vlak: #f6eef3;
+    --rand: #cdbdc8;
+    /* Koraal en paars zijn de twee kleuren van de app. Koraal: vroege dienst,
+       verlof, loon. Paars: late dienst, plus/min, wat eraf gaat. */
+    --koraal: #ff7a59;
+    --op-koraal: #2a0f25;
+    --paars: #4a1942;
+    --op-paars: #fff;
+    --accent: #b83a1b;
     --fout: #a32626;
     --fout-zacht: #fdecec;
-    --schaduw: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .05);
-    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --ok: #1b6b40;
+    --ok-zacht: #e5f6ec;
+    --waarschuwing: #7a4b00;
+    --waarschuwing-zacht: #fff1d6;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --accent: #4fc3f7;
-      --accent-donker: #81d4fa;
-      --accent-zacht: #143042;
-      --op-accent: #04202c;
-      --bg: #101418;
-      --kaart: #1b2129;
-      --tekst: #e7ecf1;
-      --zacht: #9aa6b2;
-      --lijn: #2a323c;
-      --rand: #36404c;
-      --veld: #14191f;
-      --ok: #7dcea0;
-      --ok-zacht: #163024;
-      --info: #8fd4f2;
-      --info-zacht: #123040;
-      --waarschuwing: #e6c27a;
-      --waarschuwing-zacht: #2c2414;
-      --fout: #f0a0a0;
-      --fout-zacht: #3a1c1c;
-      --schaduw: 0 1px 3px rgba(0, 0, 0, .4);
+      --bg: #1d0f1a;
+      --tekst: #fbf3f8;
+      --zacht: #c3aebc;
+      --lijn: #3b2536;
+      --vlak: #33202f;
+      --rand: #6a4e62;
+      --koraal: #ff8a6b;
+      --paars: #7d4073;
+      --accent: #ff9f85;
+      --fout: #ffb0a8;
+      --fout-zacht: #4a1c1c;
+      --ok: #9be0b6;
+      --ok-zacht: #16382a;
+      --waarschuwing: #f3cf8b;
+      --waarschuwing-zacht: #40300f;
     }
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
   body {
     background: var(--bg);
     color: var(--tekst);
-    font-family: var(--font);
-    font-size: 16px;
-    line-height: 1.45;
+    font: 16px/1.45 Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
     overflow-x: hidden;
     -webkit-text-size-adjust: 100%;
   }
-  a { color: var(--accent-donker); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .balk {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    background: var(--kaart);
-    box-shadow: var(--schaduw);
-    padding-top: env(safe-area-inset-top, 0px);
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h1, h2, p { margin: 0; }
+  header, main, .tabs > div { max-width: 520px; margin: 0 auto; padding-inline: 16px; }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    padding-bottom: 10px;
   }
   /* In de zijbalk van Home Assistant staat de pagina al onder de balk van
-     de app. De safe-area daar nog eens bij optellen laat een lege strook
-     tussen die balk en Rooster. */
-  body.in-ingress .balk { padding-top: 0; }
-  .balk-binnen {
-    max-width: 680px;
-    margin: 0 auto;
-    padding: 0 16px;
-    min-height: 52px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .merk {
-    color: var(--tekst);
-    font-weight: 700;
+     de app. De safe-area daar nog eens bij optellen laat een lege strook. */
+  body.in-ingress header { padding-top: 12px; }
+  h1 {
+    min-width: 0;
+    padding-left: 4px;
+    font-size: clamp(1.55rem, 7.6vw, 2rem);
+    font-weight: 800;
     letter-spacing: -0.02em;
-    text-decoration: none;
+    line-height: 1.15;
   }
-  .merk:hover { text-decoration: none; }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 4px;
-  }
-  nav a {
-    color: var(--zacht);
-    text-decoration: none;
-    padding: 8px 10px;
-    border-radius: 999px;
-    font-weight: 600;
-    font-size: 0.95rem;
-    white-space: nowrap;
-  }
-  nav a.aan, nav a:hover {
-    background: var(--accent-zacht);
-    color: var(--accent-donker);
-    text-decoration: none;
-  }
+  h1::first-letter { text-transform: uppercase; }
+  h1 small { font-size: 0.6em; font-weight: 600; letter-spacing: 0; color: var(--zacht); }
+  h2 { font-size: 1.25rem; font-weight: 700; }
+  .stuur { display: flex; flex: none; align-items: center; }
+  .stuurknop { display: grid; place-items: center; width: 44px; height: 44px; color: inherit; border-radius: 14px; }
+  .stuurknop:hover { background: var(--vlak); }
+  .terug { margin-left: -10px; }
   main {
-    max-width: 680px;
-    margin: 0 auto;
-    padding: 16px 16px calc(28px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
   }
-  .melding {
-    margin: 0 0 12px;
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: var(--ok-zacht);
-    color: var(--ok);
+  body.zonder-tabs main { padding-top: 24px; padding-bottom: 32px; }
+  .tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    background: var(--bg);
+    border-top: 1px solid var(--lijn);
+    padding: 6px 0 calc(8px + env(safe-area-inset-bottom, 0px));
   }
+  .tabs > div { display: flex; }
+  .tabs a {
+    flex: 1;
+    height: 54px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: 14px;
+    color: var(--zacht);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .tabs a[aria-current] { color: var(--accent); }
+  .sub, .noot, .zacht { color: var(--zacht); font-size: 0.94rem; }
+  .noot { text-align: center; }
+  .negatief, .negatief strong { color: var(--fout); }
+  .melding { padding: 12px 14px; border-radius: 14px; background: var(--ok-zacht); color: var(--ok); }
   .melding.fout { background: var(--fout-zacht); color: var(--fout); }
   .melding.waarschuwing { background: var(--waarschuwing-zacht); color: var(--waarschuwing); }
-  .kaart {
-    background: var(--kaart);
-    border-radius: 16px;
-    padding: 16px;
-    box-shadow: var(--schaduw);
-    margin: 0 0 12px;
-  }
-  .kaart h2 {
-    margin: 0;
-    font-size: 0.95rem;
-    font-weight: 650;
+  .melding.info { background: var(--vlak); color: var(--tekst); }
+
+  /* Maand */
+  .kalender { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .kop { text-align: center; font-size: 0.82rem; color: var(--zacht); }
+  .dag {
+    height: 62px;
+    min-height: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    background: transparent;
     color: var(--zacht);
-    letter-spacing: 0.01em;
+    line-height: 1.2;
   }
-  /* Eén verticale maat in elke kaart: 12px tussen kop, veld, hulptekst,
-     vinkje en knop. De * in een selector telt niet mee voor de specificiteit,
-     dus een klasse als .vink of .zacht zou die 12px anders weer op 0 zetten. */
-  .kaart > *,
-  .groep > *,
-  .kaart form > * {
-    margin-bottom: 0;
+  .dag b { font-size: 1.06rem; font-weight: 700; }
+  .dag span { font-size: 0.78rem; font-weight: 500; }
+  .dag span:empty { display: none; }
+  .dag.vroeg { background: var(--koraal); color: var(--op-koraal); }
+  .dag.laat { background: var(--paars); color: var(--op-paars); }
+  .dag.verlof { background: var(--vlak); color: var(--tekst); }
+  .dag.weg { background: var(--vlak); color: var(--zacht); }
+  .dag.aanvraag { box-shadow: inset 0 0 0 2px var(--rand); color: var(--tekst); }
+  .dag.vandaag b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  .dag[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px var(--tekst); }
+  .paneel { background: var(--paars); color: var(--op-paars); border-radius: 20px; padding: 18px 20px 20px; }
+  .boven span::first-letter { text-transform: uppercase; }
+  .blok:first-child { margin-top: 6px; }
+  .boven { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
+  .paneel .groot { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; margin-top: 6px; }
+  .cijfers { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; padding: 0 4px; }
+  .cijfers > * { min-width: 0; color: inherit; text-decoration: none; }
+  .cijfers span { display: block; font-size: 0.88rem; color: var(--zacht); }
+  .cijfers strong { font-size: 1.35rem; }
+  .bijgewerkt { display: flex; justify-content: center; }
+  .bijgewerkt button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: transparent;
+    color: var(--zacht);
+    font-size: 0.88rem;
+    font-weight: 500;
   }
-  .kaart > :not(:first-child),
-  .groep > :not(:first-child),
-  .kaart form > :not([type="hidden"]) ~ :not([type="hidden"]) {
-    margin-top: 12px;
-  }
-  .maandkop {
+  .bijgewerkt svg { width: 18px; height: 18px; }
+
+  /* Saldo en verlof */
+  .blok { display: flex; flex-direction: column; gap: 8px; padding: 0 4px; }
+  .blok + .blok { margin-top: 18px; }
+  .blokkop { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .blokkop .getal { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; }
+  .nulbalk { position: relative; height: 56px; margin-top: 10px; border-radius: 14px; background: var(--vlak); }
+  .nulbalk i { position: absolute; inset-block: 0; background: var(--paars); }
+  .nulbalk.vrij i { background: var(--koraal); }
+  .nulbalk .min { right: 50%; border-radius: 14px 0 0 14px; }
+  .nulbalk .plus { left: 50%; border-radius: 0 14px 14px 0; }
+  .nulbalk::after { content: ""; position: absolute; inset: -6px auto; left: calc(50% - 1px); width: 2px; background: var(--tekst); }
+  .schaal { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--zacht); }
+  .rij { display: flex; justify-content: space-between; gap: 12px; }
+  .rij.later { color: var(--zacht); }
+  .rij strong { white-space: nowrap; }
+  .maandrij { border-top: 1px solid var(--lijn); }
+  .maandrij summary, .maandrij.leeg, .verlofrij {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 12px;
+    min-height: 60px;
+    list-style: none;
+    cursor: pointer;
   }
-  .maandkop h1 {
-    margin: 0;
-    font-size: clamp(1.25rem, 5vw, 1.6rem);
-    letter-spacing: -0.03em;
-    text-align: center;
-    text-transform: capitalize;
-  }
-  .rond {
-    width: 44px;
-    height: 44px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--kaart);
-    color: var(--tekst);
-    box-shadow: var(--schaduw);
-    font-size: 1.4rem;
-    text-decoration: none;
-    line-height: 1;
-  }
-  .rond:hover { text-decoration: none; background: var(--accent-zacht); }
-  .badge {
-    display: inline-block;
-    margin-top: 4px;
-    padding: 3px 8px;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    background: var(--waarschuwing-zacht);
-    color: var(--waarschuwing);
-  }
-  .badge.definitief { background: var(--ok-zacht); color: var(--ok); }
-  .badge.gemengd { background: var(--info-zacht); color: var(--info); }
-  .oproep {
-    background: var(--info-zacht);
-    color: var(--info);
-    border-radius: 16px;
-    padding: 14px 16px;
-    margin: 0 0 12px;
-  }
-  .oproep strong { display: block; margin-bottom: 4px; }
-  .statistiek {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .statistiek div { min-width: 0; }
-  .saldo-zin {
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-  }
-  .saldo-zin strong { font-weight: 720; }
-  .markering {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    line-height: 1.35;
-    background: var(--waarschuwing-zacht);
-    color: var(--waarschuwing);
-    white-space: nowrap;
-  }
-  .markering.definitief { background: var(--ok-zacht); color: var(--ok); }
-  .markering.leeg { background: var(--lijn); color: var(--zacht); }
-  .saldo-rij {
-    padding-top: 12px;
-    border-top: 1px solid var(--lijn);
-  }
-  .saldo-kopregel {
+  .maandrij.leeg, .verlofrij { cursor: default; }
+  .maandrij.leeg { color: var(--zacht); }
+  .maandrij summary::-webkit-details-marker { display: none; }
+  .maandrij summary > span, .verlofrij > span { font-weight: 600; }
+  .maandrij span::first-letter { text-transform: uppercase; }
+  .maandrij small { display: block; font-weight: 400; font-size: 0.88rem; color: var(--zacht); }
+  .maandrij summary strong, .verlofrij strong { font-size: 1.2rem; white-space: nowrap; }
+  .maandrij .rij { padding: 4px 0; }
+  .maandrij[open] { padding-bottom: 14px; }
+  .datumkeuze { display: flex; gap: 8px; }
+  .datumkeuze input { flex: 1; }
+  .uitleg { margin-top: 8px; padding: 0 4px; color: var(--zacht); font-size: 0.94rem; }
+  .uitleg summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .uitleg p + p { margin-top: 8px; }
+
+  /* Loon */
+  .netto { background: var(--koraal); color: var(--op-koraal); border-radius: 20px; padding: 18px 20px 20px; }
+  .netto p { margin-top: 56px; font-size: clamp(2.6rem, 14vw, 3.7rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1.05; white-space: nowrap; }
+  .posten { padding: 0 4px; }
+  .post { display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid var(--lijn); font-size: 1.05rem; }
+  .post i { flex: none; width: 14px; height: 14px; border-radius: 5px; background: var(--koraal); }
+  .post.eraf i { background: var(--paars); }
+  .post.tijd i { background: transparent; box-shadow: inset 0 0 0 2px var(--rand); }
+  .post span { flex: 1; min-width: 0; }
+  .post small { display: block; font-size: 0.86rem; color: var(--zacht); }
+  .post strong { white-space: nowrap; }
+  .tegels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tegels section { background: var(--vlak); border-radius: 20px; padding: 16px 18px; }
+  .tegels h2 { font-size: 1rem; font-weight: 600; }
+  .tegels strong { display: block; margin-top: 26px; font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+  .tegels span { font-size: 0.88rem; color: var(--zacht); }
+
+  /* Instellingen en inloggen */
+  .kaart { border-bottom: 1px solid var(--lijn); padding: 0 4px 16px; }
+  .kaart:not([open]):is(details) { padding-bottom: 0; }
+  .kaart + .kaart, form > .kaart + .kaart { margin-top: -16px; }
+  form > .kaart + .kaart { margin-top: 0; }
+  /* De contracten zitten in een formulier; ook dat sluit aan op de rij. */
+  .kaart + form { margin-top: -16px; }
+  .kaart > summary, .groep > summary {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 8px;
-  }
-  .saldo-kopregel h3 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 720;
-    text-transform: capitalize;
-    color: var(--tekst);
-  }
-  .saldo-getallen {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    margin: 8px 0 0;
-  }
-  .saldo-getallen div { min-width: 0; }
-  .saldo-getallen dt {
-    color: var(--zacht);
-    font-size: 0.68rem;
-    font-weight: 650;
-  }
-  .saldo-getallen dd {
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-    font-weight: 720;
-    font-size: 0.92rem;
-    letter-spacing: -0.03em;
-  }
-  .saldo-getallen small {
-    display: block;
-    color: var(--zacht);
-    font-size: 0.68rem;
-    font-weight: 650;
-  }
-  @media (max-width: 480px) {
-    .balk-binnen { gap: 8px; padding: 0 12px; }
-    nav { gap: 0; }
-    nav a { padding: 8px 7px; font-size: 0.88rem; }
-  }
-  .cijfer {
-    display: block;
-    font-size: clamp(1.25rem, 5.2vw, 1.7rem);
-    font-weight: 720;
-    letter-spacing: -0.03em;
-    font-variant-numeric: tabular-nums;
-  }
-  .bij { display: block; color: var(--zacht); font-size: 0.8rem; }
-  .zacht { color: var(--zacht); margin: 8px 0 0; font-size: 0.92rem; }
-  .zacht.negatief,
-  .netto.negatief,
-  .getal.negatief { color: var(--fout); }
-  .regel {
-    display: flex;
     justify-content: space-between;
-    gap: 12px;
-    padding: 9px 0;
-    border-top: 1px solid var(--lijn);
+    min-height: 60px;
+    font-size: 1.1rem;
+    font-weight: 700;
+    list-style: none;
+    cursor: pointer;
   }
-  .regel .links { min-width: 0; }
-  .regel small { display: block; color: var(--zacht); font-size: 0.8rem; }
-  .getal {
-    font-variant-numeric: tabular-nums;
-    font-weight: 680;
-    white-space: nowrap;
-  }
-  .netto {
-    margin: 4px 0 0;
-    font-size: clamp(1.8rem, 8vw, 2.15rem);
-    font-weight: 750;
-    letter-spacing: -0.04em;
-    font-variant-numeric: tabular-nums;
-  }
-  .dienst {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 0;
-    border-top: 1px solid var(--lijn);
-  }
-  .dienst:first-of-type { border-top: 0; padding-top: 0; }
-  .dienst > div:first-child { min-width: 0; }
-  .dienst .wanneer { font-weight: 680; text-transform: capitalize; }
-  .dienst .tijden {
+  .groep > summary { min-height: 48px; font-size: 1rem; }
+  .kaart > summary::-webkit-details-marker, .groep > summary::-webkit-details-marker { display: none; }
+  .kaart > summary::after, .groep > summary::after {
+    content: "";
     flex: none;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
+    width: 9px;
+    height: 9px;
+    margin: 0 6px 4px 12px;
+    border: solid var(--zacht);
+    border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg);
   }
-  .vandaag .wanneer { color: var(--accent-donker); }
+  .kaart[open] > summary::after, .groep[open] > summary::after { transform: rotate(-135deg); margin-bottom: -4px; }
+  .groep { border-top: 1px solid var(--lijn); }
+  .groep[open] { padding-bottom: 12px; }
+  /* Eén verticale maat: 12px tussen veld, hulptekst, vinkje en knop. */
+  .kaart > :not(:first-child):not(summary + *),
+  .groep > :not(:first-child):not(summary + *),
+  .kaart form > :not([type="hidden"]) ~ :not([type="hidden"]) { margin-top: 12px; }
+  .kaart ul { margin-bottom: 0; padding-left: 1.15rem; }
+  .kaart li + li { margin-top: 6px; }
   button, .knop {
     appearance: none;
     border: 0;
-    background: var(--accent);
-    color: var(--op-accent);
+    background: var(--paars);
+    color: var(--op-paars);
     font: inherit;
     font-weight: 700;
-    border-radius: 12px;
-    min-height: 44px;
-    padding: 10px 16px;
+    border-radius: 14px;
+    min-height: 48px;
+    padding: 12px 18px;
+    text-align: center;
+    text-decoration: none;
     cursor: pointer;
   }
   button.secundair, .knop.secundair {
     background: transparent;
-    color: var(--accent-donker);
+    color: var(--tekst);
     box-shadow: inset 0 0 0 1.5px var(--rand);
   }
   button.gevaar {
@@ -353,23 +306,14 @@
   }
   button:hover { filter: brightness(0.97); }
   .knoppen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  /* De kaart eronder heeft al 12px marge. Nog eens 12px op de knoppenrij
-     buiten de kaart maakt het gat twee keer zo groot. */
-  form > .knoppen { margin-top: 0; }
+  form > .knoppen { margin: 16px 4px 0; }
   label.veld {
     display: block;
     margin: 0;
     min-width: 0;
-    font-size: 0.82rem;
-    font-weight: 680;
+    font-size: 0.88rem;
+    font-weight: 600;
     color: var(--zacht);
-  }
-  label.veld span, .groep h3 {
-    display: block;
-    font-size: 0.82rem;
-    font-weight: 680;
-    color: var(--zacht);
-    margin: 0;
   }
   input, select {
     width: 100%;
@@ -381,11 +325,11 @@
     /* 16px zodat iOS bij het focussen niet inzoomt. */
     font-size: 16px;
     color: var(--tekst);
-    background: var(--veld);
+    background: var(--bg);
     border: 1px solid var(--rand);
-    border-radius: 10px;
-    min-height: 44px;
-    height: 44px;
+    border-radius: 12px;
+    min-height: 48px;
+    height: 48px;
     margin: 0;
     padding: 8px 12px;
   }
@@ -407,14 +351,14 @@
     margin: 0;
   }
   select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%235c6775' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%236d5a68' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
     padding-right: 32px;
   }
   @media (prefers-color-scheme: dark) {
     select {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%239aa6b2' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23c3aebc' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
     }
   }
   label.vink {
@@ -450,53 +394,33 @@
     flex-direction: column;
     justify-content: flex-end;
   }
-  /* Salarisregels en diensten hebben hun eigen ritme via padding en een lijn.
-     De 12px van de kaart zou die lijst uit elkaar trekken. */
-  .kaart > .regel + .regel,
-  .kaart > .dienst + .dienst,
-  .kaart > .saldo-rij { margin-top: 0; }
-  .groep {
-    margin: 0;
-    padding-top: 12px;
-    border-top: 1px solid var(--lijn);
-  }
-  .kaart ul { margin: 0; padding-left: 1.15rem; }
-  .kaart li + li { margin-top: 6px; }
-  code, .mono {
+  code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.82rem;
+    font-size: 0.86em;
     word-break: break-all;
   }
-  .voet {
-    color: var(--zacht);
-    font-size: 0.8rem;
-    margin: 18px 0 0;
-  }
-  .leeg { color: var(--zacht); margin: 0; }
 </style>
 </head>
-<body{% if via_ingress %} class="in-ingress"{% endif %}>
-<header class="balk">
-  <div class="balk-binnen">
-    <a class="merk" href="{{ url_for('index') }}">Rooster</a>
-    {% if request.endpoint != 'inloggen' %}
-    <nav>
-      <a href="{{ url_for('index') }}" class="{% if request.endpoint == 'index' %}aan{% endif %}">Maand</a>
-      <a href="{{ url_for('saldo') }}" class="{% if request.endpoint == 'saldo' %}aan{% endif %}">Saldo</a>
-      <a href="{{ url_for('verlof') }}" class="{% if request.endpoint == 'verlof' %}aan{% endif %}">Verlof</a>
-      <a href="{{ url_for('instellingen') }}" class="{% if request.endpoint == 'instellingen' %}aan{% endif %}">Instellingen</a>
-    </nav>
-    {% endif %}
-  </div>
-</header>
+{% set tabs = menu_tonen %}
+<body class="{% if via_ingress %}in-ingress{% endif %}{% if not tabs %} zonder-tabs{% endif %}">
+{% set koptekst %}{% block kop %}{% endblock %}{% endset %}
+{% if koptekst|trim %}<header>{{ koptekst }}</header>{% endif %}
 <main>
   {% with berichten = get_flashed_messages(with_categories=true) %}
     {% for soort, tekst in berichten %}
-      <p class="melding {{ soort }}">{{ tekst }}</p>
+      <p class="melding {{ soort }}" role="status">{{ tekst }}</p>
     {% endfor %}
   {% endwith %}
   {% block inhoud %}{% endblock %}
-  <p class="voet">Rooster {{ versie }} · alleen lezen, er gaat niets terug naar MyManus.</p>
 </main>
+{% if tabs %}
+<nav class="tabs" aria-label="Hoofdmenu"><div>
+  {# Saldo gaat over een jaar; Maand en Loon houden de gekozen maand vast. #}
+  {% set maand = '%04d-%02d'|format(o.jaar, o.maand) if o is defined and o else none %}
+  <a href="{{ url_for('index', maand=maand) }}"{% if request.endpoint == 'index' %} aria-current="page"{% endif %}>{{ icoon('maand') }}Maand</a>
+  <a href="{{ url_for('saldo') }}"{% if request.endpoint in ('saldo', 'verlof') %} aria-current="page"{% endif %}>{{ icoon('saldo') }}Saldo</a>
+  <a href="{{ url_for('loon', maand=maand) }}"{% if request.endpoint == 'loon' %} aria-current="page"{% endif %}>{{ icoon('loon') }}Loon</a>
+</div></nav>
+{% endif %}
 </body>
 </html>

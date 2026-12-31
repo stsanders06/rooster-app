@@ -17,7 +17,7 @@ import secrets
 import threading
 import time
 from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -34,6 +34,7 @@ from icloud import (
     verwijder_vorige_voorbeeld,
     voorbeeld_vorige_agenda,
 )
+from kalender import bouw_kalender
 from manus import ManusClient, ManusFout
 from overzicht import bouw_maand, perioden_uit_rijen
 from salaris import standaard_periode_dicts
@@ -41,7 +42,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.12.0"
+VERSIE = "1.14.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -193,6 +194,12 @@ def _uren(waarde, teken: bool = False) -> str:
     return tekst
 
 
+def _uren_kort(waarde, teken: bool = False) -> str:
+    """Zonder nullen achter de komma: 130 en 7,5 lezen sneller dan 130,00 en 7,50."""
+    tekst = _uren(waarde, teken=teken)
+    return tekst.rstrip("0").rstrip(",") if "," in tekst else tekst
+
+
 def _uu_mm(waarde) -> str:
     """Uren als uu:mm, zoals MyManus ze toont. Halve minuten vallen weg,
     net als daar: 9,375 uur is 9:22."""
@@ -241,7 +248,9 @@ def sjabloon_basis():
         ingress = via_ingress()
     except RuntimeError:
         ingress = False
-    return {"via_ingress": ingress}
+    # Geen menu op het inlogscherm en op 'geen toegang': het leidt nergens heen.
+    menu = request.endpoint != "inloggen" and (ZELFSTANDIG or ingress)
+    return {"via_ingress": ingress, "menu_tonen": menu}
 
 
 app.jinja_env.globals["csrf_token"] = csrf_token
@@ -252,6 +261,10 @@ app.jinja_env.filters["euro"] = _euro
 app.jinja_env.filters["uren"] = lambda waarde: _uren(waarde)
 app.jinja_env.filters["uren_teken"] = lambda waarde: _uren(waarde, teken=True)
 app.jinja_env.filters["nummer"] = _nummer
+app.jinja_env.filters["uren_kort"] = _uren_kort
+app.jinja_env.filters["euro_rond"] = lambda waarde: _euro(
+    Decimal(waarde).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+).removesuffix(",00")
 app.jinja_env.filters["uu_mm"] = _uu_mm
 app.jinja_env.filters["kort"] = lambda dag: f"{WEEKDAGEN[dag.weekday()][:2]} {dag.day} {maandnaam(dag.year, dag.month).split()[0][:3]}"
 
@@ -390,14 +403,13 @@ def geen_toegang(_fout):
     return render_template("geen_toegang.html"), 403
 
 
-@app.route("/")
-def index():
-    gekozen = parse_maand(request.args.get("maand") or "")
-    if gekozen is None:
-        dag = vandaag()
-        gekozen = (dag.year, dag.month)
-    moment = nu()
-    overzicht = bouw_maand(
+def _gekozen_maand() -> tuple[int, int]:
+    dag = vandaag()
+    return parse_maand(request.args.get("maand") or "") or (dag.year, dag.month)
+
+
+def _maandoverzicht(gekozen: tuple[int, int], moment: datetime) -> dict:
+    return bouw_maand(
         gekozen[0],
         gekozen[1],
         opslag.alle_diensten(),
@@ -409,16 +421,37 @@ def index():
         moment.hour * 60 + moment.minute,
         geboortedatum=_geboortedatum(),
         loonschaal=opslag.meta_get("loonschaal") or "",
+        bekende_weken=opslag.bekende_roosterweken(),
     )
+
+
+@app.route("/")
+def index():
+    gekozen = _gekozen_maand()
+    moment = nu()
     _naam, _wachtwoord, bron = opslag.inloggegevens()
     return render_template(
         "index.html",
-        o=overzicht,
+        o=_maandoverzicht(gekozen, moment),
+        k=bouw_kalender(
+            *gekozen,
+            opslag.alle_diensten(),
+            opslag.alle_verlof(),
+            opslag.bekende_roosterweken(),
+            moment.date(),
+            moment.hour * 60 + moment.minute,
+        ),
+        dit_jaar=moment.year,
         bron=bron,
         laatste_sync=_geleden(opslag.meta_get("laatste_gelukt")),
         laatste_fout=opslag.meta_get("laatste_fout") or "",
-        winkel=opslag.meta_get("winkel") or "",
     )
+
+
+@app.route("/loon")
+def loon():
+    moment = nu()
+    return render_template("loon.html", o=_maandoverzicht(_gekozen_maand(), moment), dit_jaar=moment.year)
 
 
 def _jaar_uit(tekst: str | None) -> int:
@@ -447,8 +480,46 @@ def saldo():
         moment.date(),
         geboortedatum=_geboortedatum(),
         loonschaal=opslag.meta_get("loonschaal") or "",
+        bekende_weken=opslag.bekende_roosterweken(),
     )
-    return render_template("saldo.html", s=overzicht)
+    # Het verlofsaldo is een stand van vandaag en hoort niet bij een ander jaar.
+    stand = _verlofstand_op(moment.date()) if jaar == moment.year else None
+    plusmin = overzicht.opbouw.saldo if overzicht.opbouw else None
+    return render_template(
+        "saldo.html",
+        s=overzicht,
+        plusmin=plusmin,
+        verlof=stand,
+        weer_nul=_weer_op_nul(stand, moment.date()) if stand else None,
+        schaal=_schaal(plusmin, stand.saldo if stand else None),
+    )
+
+
+def _verlofstand_op(peildatum: date):
+    return verlofstand(
+        peildatum,
+        start=opslag.verlof_vanaf(),
+        uren_per_jaar=opslag.verlof_opbouw_uren(),
+        verloven=opslag.alle_verlof(),
+        diensten=opslag.alle_diensten(),
+        bekende_weken=opslag.bekende_roosterweken(),
+        perioden=perioden_uit_rijen(opslag.perioden_dicts()),
+    )
+
+
+def _weer_op_nul(stand, dag: date) -> date | None:
+    """De dag waarop een negatief verlofsaldo weer op nul staat."""
+    # Later goedgekeurd verlof schuift die dag op. Dan liever geen datum.
+    if stand.saldo >= 0 or stand.uren_per_jaar <= 0 or stand.goedgekeurd_later != 0:
+        return None
+    dagen = (-stand.saldo * 365 / stand.uren_per_jaar).to_integral_value(rounding=ROUND_CEILING)
+    return dag + timedelta(days=int(dagen)) if dagen <= 3660 else None
+
+
+def _schaal(*waarden) -> int:
+    """Eén schaal voor beide balken, zodat je ze met elkaar kunt vergelijken."""
+    grootste = max((abs(w) for w in waarden if w is not None), default=0)
+    return next((stap for stap in (10, 20, 40, 60, 80, 100, 150, 200, 300, 500) if stap >= grootste), 1000)
 
 
 def _datum_uit(tekst: str | None) -> date | None:
@@ -467,34 +538,15 @@ def _datum_uit(tekst: str | None) -> date | None:
 def verlof():
     dag = vandaag()
     peildatum = _datum_uit(request.args.get("op")) or dag
-    verloven = opslag.alle_verlof()
-    diensten = opslag.alle_diensten()
-    bekende_weken = opslag.bekende_roosterweken()
-    perioden = perioden_uit_rijen(opslag.perioden_dicts())
-    start = opslag.verlof_vanaf()
-    uren_per_jaar = opslag.verlof_opbouw_uren()
-    nu_stand = verlofstand(
-        dag,
-        start=start,
-        uren_per_jaar=uren_per_jaar,
-        verloven=verloven,
-        diensten=diensten,
-        bekende_weken=bekende_weken,
-        perioden=perioden,
+    nu_stand = _verlofstand_op(dag)
+    op_stand = nu_stand if peildatum == dag else _verlofstand_op(peildatum)
+    manus = (opslag.lees_verlofsaldo() or {}).get("nu_minuten")
+    return render_template(
+        "verlof.html",
+        nu=nu_stand,
+        op=op_stand,
+        manus_nu=None if manus is None else Decimal(str(manus)) / 60,
     )
-    if peildatum == dag:
-        op_stand = nu_stand
-    else:
-        op_stand = verlofstand(
-            peildatum,
-            start=start,
-            uren_per_jaar=uren_per_jaar,
-            verloven=verloven,
-            diensten=diensten,
-            bekende_weken=bekende_weken,
-            perioden=perioden,
-        )
-    return render_template("verlof.html", nu=nu_stand, op=op_stand)
 
 
 @app.route("/instellingen", methods=["GET"])

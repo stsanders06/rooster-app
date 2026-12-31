@@ -1,0 +1,25 @@
+{# Kleine bouwstenen die op meer dan één scherm staan. #}
+{% macro icoon(naam) %}<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+{%- if naam == 'maand' %}<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>
+{%- elif naam == 'saldo' %}<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>
+{%- elif naam == 'loon' %}<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>
+{%- elif naam == 'instellingen' %}<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
+{%- elif naam == 'links' %}<path d="m15 5-7 7 7 7"/>
+{%- elif naam == 'rechts' %}<path d="m9 5 7 7-7 7"/>
+{%- elif naam == 'vernieuw' %}<path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.5M20 4v4.5h-4.5"/>
+{%- endif %}</svg>{% endmacro %}
+
+{% macro stuurknop(href, naam, label) %}<a class="stuurknop" href="{{ href }}" aria-label="{{ label }}">{{ icoon(naam) }}</a>{% endmacro %}
+
+{% macro instellingenknop() %}{{ stuurknop(url_for('instellingen'), 'instellingen', 'Instellingen') }}{% endmacro %}
+
+{% macro rij(naam, waarde, klasse='') %}<div class="rij {{ klasse }}"><span>{{ naam }}</span><strong>{{ waarde }}</strong></div>{% endmacro %}
+
+{# Balk rond nul: links is min, rechts is plus. #}
+{% macro nulbalk(waarde, schaal, klasse) %}
+{% set breedte = [(waarde|abs / schaal * 50)|float, 50]|min %}
+<div class="nulbalk {{ klasse }}" aria-hidden="true"><i class="{{ 'min' if waarde < 0 else 'plus' }}" style="width:{{ '%.1f'|format(breedte) }}%"></i></div>
+<div class="schaal" aria-hidden="true"><span>−{{ schaal }}</span><span>0</span><span>+{{ schaal }}</span></div>
+{% endmacro %}
+
+{% macro maandtitel(o, dit_jaar) %}{% set stuk = o.titel.split() %}<h1>{{ stuk[0] }}{% if o.jaar != dit_jaar %} <small>{{ stuk[1] }}</small>{% endif %}</h1>{% endmacro %}

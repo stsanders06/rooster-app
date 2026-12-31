@@ -14,6 +14,7 @@ from salaris import (
     geld,
     loonheffing_maand,
     mei_waarin_vakantiegeld_valt,
+    percentage_bijzonder,
     periode_op,
     periode_uit_dict,
     rond_uren,
@@ -131,10 +132,25 @@ def test_loonheffing_volgt_de_witte_maandtabel():
     assert deel.tabellen_jaar == 2026
 
 
-def test_onbekend_jaar_gebruikt_de_laatste_tabel():
-    gebruikt, _tabel = tabellen_voor(2031)
-    assert gebruikt == 2026
-    assert loonheffing_maand(Decimal("2000"), 2031) == loonheffing_maand(Decimal("2000"), 2026)
+def test_loonheffing_2027_volgt_de_tabel_van_2027():
+    # Publieke regels uit de witte maandtabel 2027, mét loonheffingskorting.
+    assert loonheffing_maand(Decimal("900"), 2027) == Decimal("0")
+    assert loonheffing_maand(Decimal("1300"), 2027) == Decimal("36.33")
+    assert loonheffing_maand(Decimal("2000"), 2027) == Decimal("75.25")
+    assert loonheffing_maand(Decimal("3000"), 2027) == Decimal("372.83")
+    # Standaardtarief plus verrekeningspercentage.
+    assert percentage_bijzonder(Decimal("13433"), 2027) == Decimal("27.57")
+    assert percentage_bijzonder(Decimal("13434"), 2027) == Decimal("5.54")
+    assert percentage_bijzonder(Decimal("24876"), 2027) == Decimal("33.97")
+    assert percentage_bijzonder(Decimal("24876"), 2026) == Decimal("33.80")
+
+
+def test_onbekend_jaar_gebruikt_de_dichtstbijzijnde_tabel():
+    assert tabellen_voor(2031)[0] == 2027
+    assert loonheffing_maand(Decimal("2000"), 2031) == loonheffing_maand(Decimal("2000"), 2027)
+    # Een oud jaar mag niet verschuiven als er een nieuwe tabel bij komt.
+    assert tabellen_voor(2025)[0] == 2026
+    assert loonheffing_maand(Decimal("2000"), 2025) == loonheffing_maand(Decimal("2000"), 2026)
 
 
 def test_oktober_rekent_alleen_de_oktoberuren():
@@ -247,7 +263,7 @@ def test_opgebouwd_vakantiegeld_zit_niet_in_het_netto():
     assert mei.bruto == april.bruto == mei.salaris
     assert mei.loonheffing == loonheffing_maand(mei.sv_loon, 2027)
     assert mei.netto == april.netto
-    assert mei.tabellen_jaar == 2026
+    assert mei.tabellen_jaar == 2027
     opbouw = geld(sum((deel.vakantiegeld_opbouw for deel in delen), Decimal(0)))
     assert opbouw == Decimal("640.00")
     assert vakantiegeld_open(delen, date(2027, 4, 30)) == opbouw
@@ -295,16 +311,18 @@ def test_toeslag_volgt_de_vensters_van_de_cao():
     assert feestdag == [(Decimal("6.00"), Decimal("100"))]
 
 
-def test_verlof_zonder_rooster_verzint_geen_weekdagen():
+def test_verlof_zonder_rooster_schat_een_vijfde_per_weekdag():
     from overzicht import verlofuren_in_maand
 
     periode = _periode(uren_per_week=Decimal("30"))
-    # Zonder rooster is niet te zien op welke dagen iemand werkt.
+    # Zonder rooster is niet te zien op welke dagen iemand werkt. Dan een
+    # vijfde van de weekuren, net als op het tabblad Verlof: nul zou van
+    # verlof minuren maken.
     uren = verlofuren_in_maand(
         [{"van": date(2026, 11, 4), "tot": date(2026, 11, 5)}],
         2026, 11, periode,
     )
-    assert uren == Decimal("0")
+    assert uren == Decimal("12.00")
     weekend = verlofuren_in_maand(
         [{"van": date(2026, 11, 7), "tot": date(2026, 11, 8)}],
         2026, 11, periode,
@@ -424,7 +442,8 @@ def test_lege_verlofreeks_volgt_de_gewone_weekdagen():
         [{"van": date(2026, 11, 6), "tot": date(2026, 11, 6)}],
         2026, 11, periode, rooster,
     )
-    assert woensdag == Decimal("6.00")
+    # De enige gewone werkdag draagt de hele week van 30 uur.
+    assert woensdag == Decimal("30.00")
     assert vrijdag == Decimal("0")
 
 
@@ -594,7 +613,7 @@ def test_bijzondere_beloning_rondt_naar_beneden_af():
     assert percentage_bijzonder(Decimal("200000"), 2026) == Decimal("49.50")
     # 10,05 × 40,20% = 4,0401, naar beneden 4,04.
     assert heffing_bijzonder(Decimal("10.05"), Decimal("30000"), 2026) == Decimal("4.04")
-    assert percentage_bijzonder(Decimal("30000"), 2031) == percentage_bijzonder(Decimal("30000"), 2026)
+    assert percentage_bijzonder(Decimal("30000"), 2031) == percentage_bijzonder(Decimal("30000"), 2027)
 
 
 def test_opgebouwde_heffing_zit_niet_in_het_netto():
@@ -1086,9 +1105,10 @@ def test_dubbel_en_overlappend_verlof_telt_een_keer():
         ],
         2026, 11, periode, rooster,
     )
-    # 4 en 5 november zijn woensdag en donderdag. Vrijdag 6 november niet.
-    assert dubbel == Decimal("12.00")
-    assert overlap == Decimal("12.00")
+    # 4 en 5 november zijn woensdag en donderdag, samen de week van 30 uur.
+    # Vrijdag 6 november niet.
+    assert dubbel == Decimal("30.00")
+    assert overlap == Decimal("30.00")
 
 
 def test_ziek_zonder_aanwezigheid_krijgt_geen_toeslag():

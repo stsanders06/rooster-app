@@ -84,8 +84,19 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
         laatste_gelukt = (jaar, week)
         if pauze:
             time.sleep(pauze)
+    # Alleen een latere week die nog nooit binnen was, kan ongepubliceerd zijn.
+    # Een storing in de huidige week, of in een week die er al stond, laat een
+    # oud rooster op het scherm staan. Dat hoort de gebruiker te weten.
+    deze_week = tuple(vandaag.isocalendar())[:2]
+    bekend = opslag.bekende_roosterweken()
     for jaar, week, fout in mislukt:
-        if laatste_gelukt is not None and (jaar, week) > laatste_gelukt:
+        ongepubliceerd = (
+            laatste_gelukt is not None
+            and (jaar, week) > laatste_gelukt
+            and (jaar, week) > deze_week
+            and iso_week_dagen(jaar, week)[0] not in bekend
+        )
+        if ongepubliceerd:
             log.info(
                 "Week %s van %s is nog niet gepubliceerd (%s).",
                 week,
@@ -120,16 +131,20 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
     gelukt_jaren = []
     basis = f"node/{wie['node_id']}/employee/{wie['employee_id']}"
     for jaar in jaren:
-        # Het verlofboek en de aanvragen zijn twee lijsten. Alleen een jaar
-        # waarvan minstens één van de twee binnen is, vervangt wat er stond.
-        geboekt = _verlof_lijst(
+        # Het verlofboek en de aanvragen zijn twee lijsten, en samen vervangen
+        # ze het hele jaar. Geeft één van de twee een storing, dan zou het
+        # verlof uit die lijst verdwijnen, ook uit de agenda. Dan blijft het
+        # jaar staan zoals het was.
+        geboekt, boek_gelukt = _verlof_lijst(
             client, f"{basis}/vacation/{jaar}", gebruikersnaam, wachtwoord, opslag,
             verslag, f"Verlof van {jaar} niet opgehaald.",
         )
-        aangevraagd = _verlof_lijst(
+        aangevraagd, aanvraag_gelukt = _verlof_lijst(
             client, f"{basis}/vacationrequest/{jaar}", gebruikersnaam, wachtwoord, opslag,
             verslag, f"Verlofaanvragen van {jaar} zijn niet opgehaald.",
         )
+        if not boek_gelukt or not aanvraag_gelukt:
+            continue
         if geboekt is None and aangevraagd is None:
             continue
         gelukt_jaren.append(jaar)
@@ -612,17 +627,18 @@ def _diensten_op_dag(datum, entries, winkel_fallback, afdelingen, winkels, uurco
 
 
 def _verlof_lijst(client, pad, gebruikersnaam, wachtwoord, opslag, verslag, melding):
-    """De lijst, of None als de aanroep mislukte.
+    """(lijst, gelukt). De lijst is None als er niets kwam.
 
-    404 is 'dit jaar is er niets', geen fout. Dan blijft de andere bron
+    404 is 'dit jaar is er niets', geen storing. Dan blijft de andere bron
     (verlofboek of aanvraag) wél meetellen.
     """
     try:
-        return _get_opnieuw(client, pad, gebruikersnaam, wachtwoord, opslag)
+        return _get_opnieuw(client, pad, gebruikersnaam, wachtwoord, opslag), True
     except ManusFout as fout:
-        if fout.status != 404:
-            verslag["waarschuwingen"].append(melding)
-        return None
+        if fout.status == 404:
+            return None, True
+        verslag["waarschuwingen"].append(melding)
+        return None, False
 
 
 def verlof_samenvoegen(geboekt, aangevraagd) -> list[dict]:

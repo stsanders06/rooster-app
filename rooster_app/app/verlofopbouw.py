@@ -131,14 +131,7 @@ def verlofstand(
         uren_per_jaar = Decimal(0)
 
     diensten = ontdubbel_diensten(diensten)
-    per_dag: dict[date, list[dict]] = {}
-    for dienst in diensten:
-        per_dag.setdefault(dienst["datum"], []).append(dienst)
-    rooster = _Roosterbeeld(
-        per_dag,
-        frozenset(bekende_weken),
-        frozenset(_gewone_weekdagen(diensten, verloven)),
-    )
+    rooster = roosterbeeld(diensten, verloven, bekende_weken)
 
     exact_opgenomen = Decimal(0)
     exact_aangevraagd = Decimal(0)
@@ -192,6 +185,22 @@ def verlofstand(
         verwacht=rond_uren(saldo - aangevraagd),
         regels=tuple(regels),
     )
+
+
+def roosterbeeld(diensten: list[dict], verloven: list[dict], bekende_weken: set[date]) -> _Roosterbeeld:
+    per_dag: dict[date, list[dict]] = {}
+    for dienst in diensten:
+        per_dag.setdefault(dienst["datum"], []).append(dienst)
+    return _Roosterbeeld(
+        per_dag,
+        frozenset(bekende_weken),
+        frozenset(_gewone_weekdagen(diensten, verloven)),
+    )
+
+
+def uren_per_dag(verloven, perioden, rooster) -> list[dict[date, Decimal]]:
+    """Per verlofregel de uren per dag. Het urensaldo telt zo hetzelfde."""
+    return [verdeling.per_dag for _verlof, verdeling in _verdeel_verlof(verloven, date.min, perioden, rooster)]
 
 
 def _gewone_weekdagen(diensten: list[dict], verloven: list[dict]) -> set[int]:

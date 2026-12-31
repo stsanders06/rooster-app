@@ -1,62 +1,41 @@
 {% extends "_layout.html" %}
+{% from "_delen.html" import stuurknop, rij %}
 {% block title %}Verlof · Rooster{% endblock %}
+{% block kop %}
+<div class="stuur terug">{{ stuurknop(url_for('saldo'), 'links', 'Terug naar Saldo') }}<h1>Verlof</h1></div>
+{% endblock %}
 {% block inhoud %}
-<section class="kaart">
-  <h2>Verlofsaldo</h2>
-  <p class="netto{% if nu.saldo < 0 %} negatief{% endif %}">{{ nu.saldo|uren }}</p>
-  <p class="zacht{% if nu.saldo < 0 %} negatief{% endif %}">uur{% if nu.saldo < 0 %}, in de min{% endif %}</p>
-  <div class="statistiek">
-    <div>
-      <span class="cijfer">{{ nu.opgebouwd|uren }}</span>
-      <span class="bij">opgebouwd</span>
-    </div>
-    <div>
-      <span class="cijfer">{{ nu.opgenomen|uren }}</span>
-      <span class="bij">opgenomen</span>
-    </div>
-    <div>
-      <span class="cijfer">{{ nu.openstaand|uren }}</span>
-      <span class="bij">aangevraagd</span>
-    </div>
-  </div>
-  <p class="zacht">Opbouw is {{ nu.uren_per_jaar|nummer }} uur per kalenderjaar, per dag, vanaf {{ nu.start.day }} {{ maandnaam(nu.start.year, nu.start.month) }}. Vóór die datum is er geen saldo. Goedgekeurd verlof tot vandaag is opgenomen. Een open aanvraag staat bij aangevraagd en gaat nog niet van dit getal af.</p>
-  {% if nu.goedgekeurd_later > 0 %}
-  <p class="zacht">Er staat nog {{ nu.goedgekeurd_later|uren }} uur goedgekeurd verlof na vandaag. Dat gaat er pas af op de datum van dat verlof.</p>
-  {% endif %}
-  <p class="zacht">Het aantal uur per jaar en de startdatum staan in {% if zelfstandig %}<code>data/options.json</code> op de Pi{% else %}de configuratie van de add-on{% endif %}.</p>
+<section class="blok">
+  <div class="blokkop"><h2>{{ 'In de min' if nu.saldo < 0 else 'Over' }}</h2><span class="getal{% if nu.saldo < 0 %} negatief{% endif %}">{{ nu.saldo|uren_kort(True) }} u</span></div>
+  {{ rij('Opgebouwd', nu.opgebouwd|uren_kort) }}
+  {{ rij('Opgenomen', '−' ~ nu.opgenomen|uren_kort if nu.opgenomen else '0') }}
+  {% if nu.goedgekeurd_later %}{{ rij('Komt nog, goedgekeurd', '−' ~ nu.goedgekeurd_later|uren_kort, 'later') }}{% endif %}
+  {% if nu.openstaand %}{{ rij('Aangevraagd', '−' ~ nu.openstaand|uren_kort, 'later') }}{% endif %}
+  {% if manus_nu is not none %}{{ rij('Volgens MyManus', manus_nu|uren_kort, 'later') }}{% endif %}
 </section>
 
-<section class="kaart">
-  <h2>Saldo op datum</h2>
-  <form method="get" action="{{ url_for('verlof') }}">
-    <label class="veld">Datum
-      <input type="date" name="op" value="{{ op.peildatum.isoformat() }}" required>
-    </label>
-    <button type="submit">Bekijk</button>
-  </form>
-  <div class="regel">
-    <span class="links">Verwacht saldo op {{ op.peildatum.day }} {{ maandnaam(op.peildatum.year, op.peildatum.month) }}<small>inclusief aangevraagd verlof tot die datum</small></span>
-    <span class="getal{% if op.verwacht < 0 %} negatief{% endif %}">{{ op.verwacht|uren }} uur</span>
-  </div>
-  {% if op.verwacht < 0 %}
-  <p class="zacht negatief">Dit verwachte saldo is negatief: {{ op.verwacht|uren }} uur in de min.</p>
-  {% endif %}
-  <p class="zacht">Opgebouwd {{ op.opgebouwd|uren }}, opgenomen {{ op.opgenomen|uren }}, aangevraagd {{ op.aangevraagd|uren }}.</p>
-</section>
-
-<section class="kaart">
-  <h2>Opgehaald verlof</h2>
-  <p class="zacht">Uren komen uit MyManus als die erbij staan. Anders tellen we de ingeroosterde uren van die dag. Staat het rooster van die week er al, dan is een dag zonder dienst vrij. Is het rooster nog niet te zien, dan schatten we de uren, zodat een hele week ongeveer de contracturen is. Overlapt verlof, dan telt die tijd één keer.</p>
+<section class="blok">
+  <h2>Je verlof</h2>
   {% for regel in op.regels %}
-  <div class="dienst">
-    <div>
-      <div class="wanneer">{{ regel.titel }}</div>
-      <div class="zacht" style="margin:0">{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %} · {% if regel.aangevraagd %}aangevraagd{% else %}opgenomen{% endif %} · {{ regel.herkomst }}{% if regel.meegeteld == 0 %} · telt nog niet mee{% elif regel.meegeteld != regel.uren %} · {{ regel.meegeteld|uren }} uur tot deze datum{% endif %}</div>
-    </div>
-    <div class="tijden">{{ regel.uren|uren }} uur</div>
-  </div>
+  <div class="maandrij verlofrij"><span>{{ regel.titel }}<small>{{ regel.van|kort }}{% if regel.tot != regel.van %} t/m {{ regel.tot|kort }}{% endif %}{% if 'geschat' in regel.herkomst %} · {{ regel.herkomst }}{% endif %}{% if regel.meegeteld == 0 %} · telt nog niet mee{% elif regel.meegeteld != regel.uren %} · nu {{ regel.meegeteld|uren_kort }} uur{% endif %}</small></span><strong>{{ regel.uren|uren_kort }} u</strong></div>
   {% else %}
-  <p class="leeg">Er is geen verlof opgehaald vanaf de startdatum.</p>
+  <p class="sub">Nog geen verlof.</p>
   {% endfor %}
 </section>
+
+<section class="blok">
+  <h2>Saldo op datum</h2>
+  <form class="datumkeuze" method="get" action="{{ url_for('verlof') }}">
+    <input type="date" name="op" aria-label="Datum" value="{{ op.peildatum.isoformat() }}" required>
+    <button type="submit">Bekijk</button>
+  </form>
+  {{ rij('Verwacht op ' ~ op.peildatum|kort, op.verwacht|uren_kort(True) ~ ' uur', 'negatief' if op.verwacht < 0 else '') }}
+</section>
+
+<details class="uitleg">
+  <summary>Hoe werkt dit?</summary>
+  <p>Je bouwt {{ nu.uren_per_jaar|nummer }} uur per jaar op, vanaf {{ nu.start.day }} {{ maandnaam(nu.start.year, nu.start.month) }}. Dat stel je in via {% if zelfstandig %}<code>data/options.json</code> op de Pi{% else %}de configuratie van de add-on{% endif %}.</p>
+  <p>Verlof gaat eraf op de dag zelf. Een aanvraag telt pas mee na goedkeuring, maar zit wel in het verwachte saldo.</p>
+  <p>Is het rooster van een week nog niet bekend, dan zijn de uren geschat.</p>
+</details>
 {% endblock %}

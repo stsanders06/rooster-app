@@ -51,7 +51,8 @@ Eens per paar uur, en als je op **Vernieuwen** tikt:
 - het rooster van ongeveer twee maanden terug tot vijf weken vooruit.
   Een week die MyManus nog niet gepubliceerd heeft, telt als leeg en geeft
   geen melding. Lukt een week niet terwijl een latere week wél binnenkomt,
-  dan staat de reden in de balk.
+  dan staat de reden in de balk. Dat geldt ook voor de huidige week en voor
+  een latere week die al eerder binnen was: dan kijk je naar een oud rooster.
 - afgesloten periodes van dit jaar en vorig jaar (uren, toeslag, plus/min).
   Een periode die al is opgeslagen blijft staan en wordt niet opnieuw
   opgehaald; de nieuwste wel, voor het geval die net is afgesloten.
@@ -78,7 +79,7 @@ niet in de configuratie.
 
 ## Verlofsaldo
 
-Onder **Verlof** staat het saldo vanaf `verlof_vanaf`. De opbouw gaat per
+Onder **Saldo**, via **Al je verlof**, staat het saldo vanaf `verlof_vanaf`. De opbouw gaat per
 kalenderdag: het aantal uur per jaar gedeeld door 365, of door 366 in een
 schrikkeljaar. De gekozen datum telt zelf mee. Een heel jaar komt daarmee
 precies op `verlof_opbouw_uren` uit. Standaard is dat 144 uur vanaf
@@ -131,14 +132,26 @@ eigen telling. Een regel die daardoor op nul uitkomt, staat niet in de
 lijst. Twee losse stukken op één dag tellen allebei; zijn ze geschat, dan
 samen niet meer dan de schatting van die dag.
 
-Bij elke regel staat waar de uren vandaan komen: **uit MyManus**, **uit
-het rooster**, **geschat**, of **deels geschat** als een reeks deels in een
-week valt die nog niet bekend is.
+Zijn de uren **geschat**, of **deels geschat** omdat een reeks deels in een
+week valt die nog niet bekend is, dan staat dat bij de regel.
 
-De twee verlofgetallen op het maandscherm blijven het saldo dat MyManus
-zelf meestuurt. Dat is een ander getal en telt niet mee in dit saldo.
+"Volgens MyManus" is het saldo dat MyManus zelf meestuurt. Dat is een ander
+getal en telt niet mee in dit saldo.
 
-## Het maandscherm
+## De schermen
+
+- **Maand** is je rooster als kalender. Koraal is een vroege dienst, paars
+  een dienst die vanaf 12 uur begint. Verlof, een feestdag en ziek zijn
+  licht, aangevraagd verlof heeft alleen een rand. Tik op een dag voor de
+  tijden, de pauze en de afdeling. Daaronder staan de uren, het plus/min en
+  het netto van die maand.
+- **Saldo** is je plus/min en je verlofsaldo, met de optelsom erachter. Tik
+  op een maand om te zien hoe die is opgebouwd.
+- **Loon** is het netto van een maand en wat erbij en eraf gaat.
+
+Instellingen zit achter het knopje rechtsboven.
+
+## Hoe een maand telt
 
 Elke maand is **gepland/geschat** zolang er nog geen afgesloten periode voor is,
 en **definitief** zodra die er is. Bij een definitieve maand komen de uren en de
@@ -154,18 +167,31 @@ Instellingen.
 Het contract per maand is de weekuren × 52/12. Dertig uur per week is daarmee
 130 uur, niet dertig keer het aantal dagen gedeeld door zeven. Verlof telt
 één keer. MyManus laat een verlofdienst op het rooster staan; die uren
-zitten al in het roostertotaal. Staat er in de verlofreeks ook maar één
-dienst, dan zijn die diensten de hele telling. Een lege dag in die reeks
-is een dag waarop niet gewerkt wordt, geen extra uren. Dat geldt ook bij
-een parttime rooster van bijvoorbeeld vier dagen.
+zitten al in het roostertotaal. Is het rooster van een week binnen, dan is
+een verlofdag zonder dienst een dag waarop niet gewerkt wordt, geen extra
+uren. Dat geldt ook bij een parttime rooster van bijvoorbeeld vier dagen.
 
-Alleen een goedgekeurde verlofreeks zonder enige dienst krijgt een
-terugval. Staan er uren op het verlof, dan die. Anders een vijfde van de
-weekuren, maar alleen op een weekdag die buiten het verlof wél op het
-rooster staat. Is er geen rooster om dat patroon van af te leiden, dan
-komen er geen uren bij: liever te weinig dan uren op een dag waarop
-iemand nooit werkt. Verlof dat maar een deel van de dag is, telt niet
-als hele vrije dag. Een open aanvraag telt nog niet mee.
+In een week zonder rooster telt goedgekeurd verlof zoals op het tabblad
+Verlof: de uren van MyManus als die erbij staan, en anders een schatting
+waarmee een hele week vrij ongeveer de contracturen is. Verlof dat maar een
+deel van de dag is, telt niet als hele vrije dag. Een open aanvraag telt
+nog niet mee.
+
+### Plus/min en verlof zijn twee potjes
+
+- **Plus/min** is gewerkt plus verlof, min je contract. Verlof telt als
+  gewerkt. Verlof opnemen maakt dus geen minuren.
+- **Verlofsaldo** is opgebouwd min opgenomen. Neem je meer op dan je hebt
+  opgebouwd, dan staat dit potje in de min.
+
+Ze staan onder elkaar op het scherm Saldo, op dezelfde schaal. Daar staat ook de optelsom: gewerkt, verlof, toeslag en contract. Een
+afgesloten maand volgt het plus/min van MyManus. Wijkt dat af van de
+optelsom, dan staat er een regel "Verschil met MyManus". Is MyManus lager in
+een periode met verlof, dan telt een deel van dat verlof daar misschien niet
+als gewerkt; vraag dat na bij je werkgever.
+
+Is het rooster van een maand maar half binnen, dan telt die maand tot en met
+de laatste bekende week, ook het contract. Verlof daarna telt nog niet mee.
 
 Diensten die MyManus als niet aanwezig, als verlof of als ziek markeert,
 houden hun uren waar dat hoort, maar krijgen geen toeslag. Dat geldt
@@ -194,18 +220,18 @@ het saldo, voor afgesloten én geplande maanden. Bij een ander contract
 blijft plus/min zonder die toeslag. Het lopende saldo van MyManus is
 begin + plus/min + compensatie. Onze telling begint in januari op nul;
 het saldo van MyManus kan een ander begin hebben, bijvoorbeeld uit het
-jaar ervoor. Daarom kan "Volgens MyManus" nog van onze telling
+jaar ervoor. Daarom kan "Saldo in MyManus" nog van onze telling
 verschillen. De lopende maand en wat er nog op het rooster staat, is
-gepland. Op het maandscherm staat het saldo tot en met die maand, met
-een indicatie: het saldo maal het uurloon. Onder Saldo staat het hele
-jaar, inclusief een inschatting tot eind december. De opgehaalde maanden
+gepland. Onder Saldo staat het hele jaar, inclusief wat er al gepland is.
+Bij de uitleg daar staat een indicatie: het saldo maal het uurloon. De opgehaalde maanden
 blijven in de gegevensmap staan, dus een eerder jaar blijft zichtbaar.
 
 Bruto en netto zijn een schatting. De loonheffing op gewoon loon is de
 witte maandtabel van de Belastingdienst, mét loonheffingskorting, in
 stappen van € 4,50. Voor een jaar waarvoor de app nog geen tabel heeft,
-gebruikt hij de laatste die hij kent en zegt het scherm "tabellen van" dat
-jaar. Het netto heet een schatting omdat het uurloon, de uren en de
+gebruikt hij de dichtstbijzijnde die hij kent en zegt het scherm "tabellen
+van" dat jaar. De tabellen van 2026 en 2027 zitten erin. De franchise en het
+maximumloon van het pensioen zijn die van 2026. Het netto heet een schatting omdat het uurloon, de uren en de
 premies een benadering van de strook zijn. De heffing zelf is de tabel.
 
 ### Wat een maand laat zien
@@ -224,7 +250,10 @@ De meegeleverde perioden, die je zelf aanpast:
   24 dagen, 182,4 uur op een fulltimejaar van 1976 uur.
 - **Parttime verkoopmedewerker**, vanaf 1 oktober 2026. 30 uur per week, vast
   maandloon (130 uur × uurloon). Verlof wordt gewoon doorbetaald. Plus- en
-  minuren gaan naar het saldo, niet naar de strook van die maand. 8%
+  minuren gaan naar het saldo, niet naar de strook van die maand. Gaat een
+  contract midden in de maand in of uit, dan telt het naar rato van de
+  dagen. Een afgesloten maand met twee contracten blijft één maandloon op
+  het contract van het einde: MyManus splitst die uren niet. 8%
   vakantiegeld bouwt op. Dat staat als reservering op het scherm en telt
   niet mee in het netto. Je ziet wat er nog openstaat tot de mei waarin
   het vrijkomt.
@@ -282,11 +311,9 @@ Met het vinkje **Toeslag omzetten in tijd** bij een contractperiode komt de
 toeslag niet in het salaris; zonder vinkje wordt hij uitbetaald en telt hij
 mee in het bruto. MyManus zet hem bij omzetten als tijd over naar het
 plus/min-saldo (Compensatie: opgebouwd, overgezet, betalen 0:00). Op het
-maandscherm staat hij daarom bij de uren, in uu:mm zoals MyManus, met
-ernaast wat hij ongeveer waard is (toeslaguren × uurloon × percentage). Dat
-bedrag telt niet mee in het bruto, het pensioen of het netto. Alleen bij
-vast maandloon gaan die uren naar het urensaldo, op het maandscherm en
-onder Saldo. Bij een ander contract blijft plus/min uren plus verlof min
+scherm Loon staat hij daarom in uren, in uu:mm zoals MyManus. Hij telt
+niet mee in het bruto, het pensioen of het netto. Alleen bij vast
+maandloon gaan die uren naar het plus/min. Bij een ander contract blijft plus/min uren plus verlof min
 het contract.
 
 ## Bronnen

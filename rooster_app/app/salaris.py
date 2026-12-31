@@ -22,6 +22,9 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
+import witte_maand_2026
+import witte_maand_2027
+
 CENT = Decimal("0.01")
 UUR = Decimal("0.01")
 
@@ -37,11 +40,12 @@ STANDAARD_FULLTIME = Decimal("38")
 # als de loonheffing.
 STANDAARD_WGA_PERCENTAGE = Decimal("0.808")
 
-# Tabel bijzondere beloningen 2026, jonger dan de AOW-leeftijd, mét
+# Tabel bijzondere beloningen per jaar, jonger dan de AOW-leeftijd, mét
 # loonheffingskorting. Het percentage is standaardtarief plus het
 # verrekeningspercentage. Tussenliggende grenzen veranderen dat totaal
 # voor deze kolom niet, die staan hier niet nog eens.
 # https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2026/v01/pdf/wit_bb_nl_std_20260101.pdf
+# https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2027/v01/pdf/wit_bb_nl_std_20270101.pdf
 _BIJZONDER = {
     2026: (
         (Decimal("0"), Decimal("0")),
@@ -54,7 +58,20 @@ _BIJZONDER = {
         (Decimal("78427"), Decimal("56.01")),
         (Decimal("143555"), Decimal("49.50")),
     ),
+    2027: (
+        (Decimal("0"), Decimal("0")),
+        (Decimal("11478"), Decimal("27.57")),
+        (Decimal("13434"), Decimal("5.54")),
+        (Decimal("24876"), Decimal("33.97")),
+        (Decimal("30911"), Decimal("40.31")),
+        (Decimal("39338"), Decimal("42.49")),
+        (Decimal("47785"), Decimal("50.87")),
+        (Decimal("80820"), Decimal("56.01")),
+        (Decimal("147680"), Decimal("49.50")),
+    ),
 }
+
+_WITTE_MAAND = {2026: witte_maand_2026, 2027: witte_maand_2027}
 
 # Cao Doe-het-zelfbranche, lonen per 1 juli 2026. Publieke schaalbedragen.
 # Tot en met 31 december 2026 blijven deze gelden, ook voor maanden vóór juli,
@@ -92,6 +109,14 @@ BRONNEN = (
     (
         "Belastingdienst, tabel bijzondere beloningen 2026",
         "https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2026/v01/pdf/wit_bb_nl_std_20260101.pdf",
+    ),
+    (
+        "Belastingdienst, witte maandtabel 2027",
+        "https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2027/v01/pdf/wit_mnd_nl_std_20270101.pdf",
+    ),
+    (
+        "Belastingdienst, tabel bijzondere beloningen 2027",
+        "https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2027/v01/pdf/wit_bb_nl_std_20270101.pdf",
     ),
 )
 
@@ -827,26 +852,28 @@ def contracturen_per_maand(periode: Periode) -> Decimal:
     return rond_uren(periode.uren_per_week * Decimal(52) / Decimal(12))
 
 
-def _contract_per_stuk(contracturen: Decimal, stukken: list[dict], dagen_maand: int) -> list[Decimal]:
-    """Contracturen naar rato van de kalenderdagen. Het laatste stuk krijgt de rest."""
+def _contract_per_stuk(contracturen: Decimal, stukken: list[dict]) -> list[Decimal]:
+    """Contracturen naar rato van de kalenderdagen. Het laatste stuk krijgt de rest.
+
+    De noemer is de dagen van de stukken samen: de contracturen horen bij
+    die dagen, ook als het contract maar een deel van de maand geldt.
+    """
     uit = []
+    totaal_dagen = sum(stuk["dagen"] for stuk in stukken)
     rest = contracturen
     for index, stuk in enumerate(stukken):
         if index == len(stukken) - 1:
             uit.append(rest)
             continue
-        deel = rond_uren(contracturen * Decimal(stuk["dagen"]) / Decimal(dagen_maand))
+        deel = rond_uren(contracturen * Decimal(stuk["dagen"]) / Decimal(totaal_dagen))
         uit.append(deel)
         rest = rond_uren(rest - deel)
     return uit
 
 
-def _gemengde_bedragen(periode: Periode, contracturen: Decimal, stukken: list[dict], werk_jaar: int, werk_maand: int):
+def _gemengde_bedragen(periode: Periode, contracturen: Decimal, stukken: list[dict]):
     """Salaris, toeslag, flex en overwerk als het uurloon in de maand wisselt."""
-    from datums import dagen_in_maand
-
-    dagen_maand = dagen_in_maand(werk_jaar, werk_maand)
-    contract_stukken = _contract_per_stuk(contracturen, stukken, dagen_maand)
+    contract_stukken = _contract_per_stuk(contracturen, stukken)
     loon_delen = []
     salaris = Decimal(0)
     basis_bedrag = Decimal(0)
@@ -970,21 +997,29 @@ def deel_uit_uren(
     Bij vast maandloon wijzigen ze het loon niet: het verschil gaat naar
     het saldo.
 
+    `dagen` is het aantal kalenderdagen van deze maand waarop het contract
+    geldt. Zonder dat aantal is het de hele maand.
+
     `loonstukken` is gevuld als het cao-tarief midden in de maand wisselt.
     Elk stuk heeft eigen uren en een eigen uurloon; de loonheffing blijft
     over het maandloon als geheel.
     """
-    # `dagen` blijft in de aanroep staan. De contracturen zijn weekuren × 52/12
-    # en hangen niet meer af van het aantal dagen in de maand, behalve als
-    # loonstukken de maand naar rato over de tarieven verdelen.
-    del dagen
+    # Een volle maand is weekuren × 52/12, hoeveel dagen die ook heeft. Geldt
+    # het contract maar een deel van de maand, dan naar rato van de dagen,
+    # hetzelfde als het urensaldo. Anders telt een contractwissel midden in
+    # de maand als twee volle maandlonen.
+    from datums import dagen_in_maand
+
     contracturen = contracturen_per_maand(periode)
+    dagen_maand = dagen_in_maand(werk_jaar, werk_maand)
+    if dagen is not None and dagen < dagen_maand:
+        contracturen = rond_uren(contracturen * Decimal(dagen) / Decimal(dagen_maand))
     uren = rond_uren(_dec(uren))
     verlof_uren = rond_uren(_dec(verlof_uren))
     tabellen_jaar, _tabel = tabellen_voor(werk_jaar)
     gemengd = None
     if loonstukken and len({stuk["uurloon"] for stuk in loonstukken}) > 1:
-        gemengd = _gemengde_bedragen(periode, contracturen, loonstukken, werk_jaar, werk_maand)
+        gemengd = _gemengde_bedragen(periode, contracturen, loonstukken)
         loon, bron = gemengd["uurloon"], "cao"
         uren = rond_uren(sum((_dec(stuk["uren"]) for stuk in loonstukken), Decimal(0)))
         verlof_uren = rond_uren(sum((_dec(stuk.get("verlof_uren") or 0) for stuk in loonstukken), Decimal(0)))
@@ -1159,11 +1194,10 @@ def deel_uit_uren(
 
 
 def tabellen_voor(jaar: int) -> tuple[int, int]:
-    """Het tabeljaar. Een onbekend jaar valt terug op het laatste."""
-    if jaar in _BIJZONDER:
-        return jaar, jaar
-    laatste = max(_BIJZONDER)
-    return laatste, laatste
+    """Het tabeljaar. Een later jaar valt terug op de laatste tabel, een
+    eerder jaar op de eerste: die ligt er het dichtst bij."""
+    gekozen = min(max(jaar, min(_BIJZONDER)), max(_BIJZONDER))
+    return gekozen, gekozen
 
 
 def loonheffing_maand(sv_loon: Decimal, jaar: int = 2026) -> Decimal:
@@ -1171,21 +1205,18 @@ def loonheffing_maand(sv_loon: Decimal, jaar: int = 2026) -> Decimal:
 
     De tabel loopt in stappen van € 4,50. Het loon valt in de hoogste regel
     die niet boven het loon uitkomt. Een jaar zonder eigen tabel gebruikt
-    de laatste die de app heeft; het scherm zegt dat erbij.
+    de dichtstbijzijnde die de app heeft; het scherm zegt dat erbij.
     """
     if sv_loon <= 0:
         return Decimal(0)
-    # De aanroep legt vast welk tabeljaar geldt. Ingebouwd is 2026.
-    tabellen_voor(jaar)
-    from witte_maand_2026 import EERSTE_CENT, HEFFING_CENTEN, STAP_CENT
-
+    tabel = _WITTE_MAAND[tabellen_voor(jaar)[0]]
     centen = int((sv_loon * 100).to_integral_value(rounding=ROUND_DOWN))
-    if centen < EERSTE_CENT:
+    if centen < tabel.EERSTE_CENT:
         return Decimal(0)
-    index = centen // STAP_CENT - 1
-    if index >= len(HEFFING_CENTEN):
-        index = len(HEFFING_CENTEN) - 1
-    return Decimal(HEFFING_CENTEN[index]) / Decimal(100)
+    index = centen // tabel.STAP_CENT - 1
+    if index >= len(tabel.HEFFING_CENTEN):
+        index = len(tabel.HEFFING_CENTEN) - 1
+    return Decimal(tabel.HEFFING_CENTEN[index]) / Decimal(100)
 
 
 def percentage_bijzonder(jaarloon: Decimal, jaar: int = 2026) -> Decimal:
