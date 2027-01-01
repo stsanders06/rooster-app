@@ -14,6 +14,10 @@
 - Een hoger loon door je verjaardag geldt vanaf de eerste dag van die maand,
   zoals in de cao staat (artikel 7.2.3). De app rekende vanaf 2027 pas met
   het hogere loon vanaf de verjaardag zelf.
+- Je verlofsaldo begint bij de stand van de laatste maand die MyManus heeft
+  afgesloten. Verlof dat MyManus van je plus/min aftrok, ging in de app ook
+  nog van je verlof af. Zo leek je verder in de min te staan.
+- Verlof in een afgesloten maand telt niet meer dubbel bij je uren.
 
 ## 1.14.0
 

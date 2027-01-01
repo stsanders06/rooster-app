@@ -7,8 +7,9 @@
 {% block inhoud %}
 <section class="blok">
   <div class="blokkop"><h2>{{ 'In de min' if nu.saldo < 0 else 'Over' }}</h2><span class="getal{% if nu.saldo < 0 %} negatief{% endif %}">{{ nu.saldo|uren_kort(True) }} u</span></div>
-  {{ rij('Opgebouwd', nu.opgebouwd|uren_kort) }}
-  {{ rij('Opgenomen', '−' ~ nu.opgenomen|uren_kort if nu.opgenomen else '0') }}
+  {% if nu.begin_dag %}{{ rij('Stand in MyManus, ' ~ nu.begin_dag|kort, nu.begin_uren|uren_kort(True)) }}{% endif %}
+  {{ rij('Opgebouwd' ~ (' daarna' if nu.begin_dag else ''), nu.opgebouwd|uren_kort) }}
+  {{ rij('Opgenomen' ~ (' daarna' if nu.begin_dag else ''), '−' ~ nu.opgenomen|uren_kort if nu.opgenomen else '0') }}
   {% if nu.goedgekeurd_later %}{{ rij('Komt nog, goedgekeurd', '−' ~ nu.goedgekeurd_later|uren_kort, 'later') }}{% endif %}
   {% if nu.openstaand %}{{ rij('Aangevraagd', '−' ~ nu.openstaand|uren_kort, 'later') }}{% endif %}
   {% if manus_nu is not none %}{{ rij('Volgens MyManus', manus_nu|uren_kort, 'later') }}{% endif %}
@@ -35,6 +36,7 @@
 <details class="uitleg">
   <summary>Hoe werkt dit?</summary>
   <p>Je bouwt {{ nu.uren_per_jaar|nummer }} uur per jaar op, vanaf {{ nu.start.day }} {{ maandnaam(nu.start.year, nu.start.month) }}. Dat stel je in via {% if zelfstandig %}<code>data/options.json</code> op de Pi{% else %}de configuratie van de add-on{% endif %}.</p>
+  {% if nu.begin_dag %}<p>Tot en met {{ nu.begin_dag|kort }} geldt de stand van MyManus. Staat hieronder verlof dat MyManus niet heeft afgeboekt, dan ging het daar van je plus/min af.</p>{% endif %}
   <p>Verlof gaat eraf op de dag zelf. Een aanvraag telt pas mee na goedkeuring, maar zit wel in het verwachte saldo.</p>
   <p>Is het rooster van een week nog niet bekend, dan zijn de uren geschat.</p>
 </details>

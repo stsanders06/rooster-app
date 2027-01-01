@@ -40,7 +40,7 @@ from overzicht import bouw_maand, perioden_uit_rijen
 from salaris import standaard_periode_dicts
 from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
-from verlofopbouw import verlofstand
+from verlofopbouw import laatste_manus_stand, verlofstand
 
 VERSIE = "1.14.1"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
@@ -504,6 +504,7 @@ def _verlofstand_op(peildatum: date):
         diensten=opslag.alle_diensten(),
         bekende_weken=opslag.bekende_roosterweken(),
         perioden=perioden_uit_rijen(opslag.perioden_dicts()),
+        manus_stand=laatste_manus_stand(opslag.alle_samenvattingen()),
     )
 
 

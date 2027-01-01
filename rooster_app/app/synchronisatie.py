@@ -963,6 +963,25 @@ def balans_uit_lijst(balances) -> tuple[float | None, float | None]:
     return gekozen[1], gekozen[2]
 
 
+def verlofstand_uit_lijst(balances) -> float | None:
+    """Het eindsaldo van je verlof, in minuten. None als het er niet staat.
+
+    Verlof kan over meer potjes verdeeld zijn, zoals wettelijk en
+    bovenwettelijk. Samen zijn ze wat je nog hebt.
+    """
+    if not isinstance(balances, list):
+        return None
+    standen = []
+    for item in balances:
+        if not isinstance(item, dict):
+            continue
+        naam = str(item.get("name") or item.get("description") or "")
+        eind = _minuten_getal(item.get("endBalance"))
+        if eind is not None and _lijkt_verlof(naam) and not _lijkt_plusmin(naam):
+            standen.append(eind)
+    return sum(standen) if standen else None
+
+
 def samenvatting_uit(payload) -> dict | None:
     if not isinstance(payload, dict) or "selectedPeriod" not in payload:
         return None
@@ -970,8 +989,8 @@ def samenvatting_uit(payload) -> dict | None:
     if not isinstance(gekozen, dict):
         return None
     begin, eind = balans_uit_lijst(payload.get("balances"))
-    # realizedHours is wat MyManus als gewerkt ziet. Verlof dat als dienst
-    # op het rooster stond, zit daar al in; vacationUsed is dan 0.
+    # realizedHours is wat MyManus als gewerkt ziet, mét het verlof dat
+    # MyManus afboekt. vacationUsed is het deel daarvan dat verlof is.
     # plusMinusGained is het plus/min van díe maand, niet per se
     # realizedHours min de contracturen: MyManus kan andere uurcodes
     # meenemen. compensationGained is de toeslag zelf, in minuten.
@@ -993,6 +1012,7 @@ def samenvatting_uit(payload) -> dict | None:
         "toeslagen": payload.get("allowances"),
         "manus_begin_minuten": begin,
         "manus_eind_minuten": eind,
+        "manus_verlof_minuten": verlofstand_uit_lijst(payload.get("balances")),
     }
 
 

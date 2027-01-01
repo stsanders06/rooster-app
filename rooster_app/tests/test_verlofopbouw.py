@@ -13,7 +13,7 @@ import opslag
 from conftest import INGRESS
 from main import _uren_kort
 from salaris import periode_uit_dict, rond_uren, standaard_periode_dicts
-from verlofopbouw import opbouw_uren, verlofstand
+from verlofopbouw import laatste_manus_stand, opbouw_uren, verlofstand
 
 START = date(2026, 10, 1)
 JAARUREN = Decimal(144)
@@ -61,7 +61,7 @@ def _werkweek(maandag, weekdagen=(0, 1, 2, 3)):
     ]
 
 
-def _stand(peildatum, verloven=None, diensten=None, perioden=None, start=START, uren=JAARUREN, bekend=None):
+def _stand(peildatum, verloven=None, diensten=None, perioden=None, start=START, uren=JAARUREN, bekend=None, manus_stand=None):
     """Zonder bekend geldt elke week met een dienst als opgehaald weekrooster."""
     if bekend is None:
         bekend = _maandagen(*(dienst["datum"] for dienst in diensten or []))
@@ -73,6 +73,7 @@ def _stand(peildatum, verloven=None, diensten=None, perioden=None, start=START, 
         diensten=diensten or [],
         bekende_weken=bekend,
         perioden=perioden if perioden is not None else _perioden(),
+        manus_stand=manus_stand,
     )
 
 
@@ -701,3 +702,52 @@ def test_verlofpagina_gebruikt_de_add_on_opties(client, monkeypatch):
 
 def test_verlof_zonder_ingress_blijft_dicht(client):
     assert client.get("/verlof").status_code == 403
+
+
+def test_saldo_begint_bij_de_verlofstand_van_de_afgesloten_maand():
+    """Verlof dat MyManus van het plus/min aftrok, gaat niet nog eens van het verlof."""
+    verloven = [
+        _vrij(date(2026, 11, 10), minuten=480),
+        # Een reeks over de maandgrens: alleen het deel daarna telt nog.
+        _vrij(date(2026, 11, 30), date(2026, 12, 1), minuten=960),
+    ]
+    gewoon = _stand(date(2026, 12, 31), verloven)
+    vanaf = _stand(date(2026, 12, 31), verloven, manus_stand=(date(2026, 11, 30), Decimal("20")))
+    opbouw = rond_uren(opbouw_uren(date(2026, 12, 1), date(2026, 12, 31), JAARUREN))
+    assert gewoon.opgenomen == Decimal("24.00")
+    assert vanaf.begin_dag == date(2026, 11, 30)
+    assert vanaf.opgebouwd == opbouw
+    assert vanaf.opgenomen == Decimal("8.00")
+    assert vanaf.saldo == Decimal("20") + opbouw - Decimal("8.00")
+    # De lijst blijft heel: ouder verlof is opgenomen, niet "telt nog niet mee".
+    assert [regel.meegeteld for regel in vanaf.regels] == [Decimal("8.00"), Decimal("16.00")]
+
+
+def test_een_verlofstand_buiten_de_telling_doet_niet_mee():
+    verloven = [_vrij(date(2026, 10, 5), minuten=360)]
+    gewoon = _stand(date(2026, 10, 20), verloven)
+    voor_de_start = _stand(date(2026, 10, 20), verloven, manus_stand=(date(2026, 9, 30), Decimal("50")))
+    na_de_peildatum = _stand(date(2026, 10, 20), verloven, manus_stand=(date(2026, 10, 31), Decimal("50")))
+    assert voor_de_start == gewoon
+    assert na_de_peildatum == gewoon
+
+
+def test_laatste_manus_stand_neemt_de_nieuwste_periode_met_een_stand():
+    assert laatste_manus_stand([]) is None
+    assert laatste_manus_stand([
+        {"tot": date(2026, 10, 31), "manus_verlof_minuten": 600},
+        {"tot": date(2026, 11, 30), "manus_verlof_minuten": 0},
+        {"tot": date(2026, 12, 31), "manus_verlof_minuten": None},
+    ]) == (date(2026, 11, 30), Decimal("0.00"))
+
+
+def test_verlofpagina_toont_de_stand_van_mymanus(client, monkeypatch):
+    monkeypatch.setattr("main.vandaag", lambda: date(2026, 11, 20))
+    opslag.bewaar_samenvatting({
+        "periode_id": 1001, "naam": "oktober 2026",
+        "van": date(2026, 10, 1), "tot": date(2026, 10, 31), "jaar": 2026,
+        "gerealiseerd_minuten": 7200, "manus_verlof_minuten": 20 * 60,
+    })
+    html = _pagina(client)
+    assert "Stand in MyManus, za 31 okt" in html
+    assert "Opgebouwd daarna" in html

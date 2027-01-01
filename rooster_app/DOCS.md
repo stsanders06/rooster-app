@@ -87,7 +87,12 @@ precies op `verlof_opbouw_uren` uit. Standaard is dat 144 uur vanaf
 daarvan. Vóór de startdatum was het loon all-in. Verlof uit die tijd telt
 niet mee, ook niet als een reeks over de startdatum heen loopt.
 
-Het saldo van vandaag is de opbouw tot vandaag min goedgekeurd verlof tot
+Heeft MyManus een maand afgesloten, dan begint de telling bij de verlofstand
+van die maand, en tellen opbouw en verlof daarna erbij. MyManus boekt niet
+elk verlof van je verlofuren af; een deel kan van je plus/min afgaan. Zonder
+die stand zou de app zulke uren twee keer aftrekken.
+
+Zonder afgesloten maand is het saldo van vandaag de opbouw tot vandaag min goedgekeurd verlof tot
 vandaag. Een open aanvraag staat bij aangevraagd en gaat nog niet van dat
 getal af. Afgewezen aanvragen komen niet mee uit MyManus.
 
@@ -214,8 +219,8 @@ gebruikt een afgesloten maand voor plus/min het veld
 `plusMinusGained` als dat er is. Andere contracten houden plus/min als
 uren plus verlof min het contract. Dat MyManus-cijfer is niet altijd
 gerealiseerde uren min het contract: MyManus kan andere uurcodes meenemen.
-`vacationUsed` is vaak 0, ook in een maand met verlof, omdat het verlof
-al in de gerealiseerde uren zit. Staat de toeslag op omzetten in tijd
+Het verlof dat MyManus afboekt zit al in de gerealiseerde uren.
+`vacationUsed` zegt welk deel dat is, en telt dus niet nog eens mee. Staat de toeslag op omzetten in tijd
 bij vast maandloon, dan telt `compensationGained` mee in plus/min en in
 het saldo, voor afgesloten én geplande maanden. Bij een ander contract
 blijft plus/min zonder die toeslag. Het lopende saldo van MyManus is

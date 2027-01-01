@@ -374,7 +374,8 @@ def delen_van_maand(
                 verloven,
                 periode,
                 uren_totaal=_minuten_naar_uren(samenvatting.get("gerealiseerd_minuten") or 0),
-                verlof_totaal=_minuten_naar_uren(samenvatting.get("verlof_minuten") or 0),
+                # Het verlof zit al in de gerealiseerde uren.
+                verlof_totaal=Decimal(0),
                 toeslag_totaal=toeslagen,
             )
         return [
@@ -387,7 +388,6 @@ def delen_van_maand(
                 perioden,
                 dagen=dagen,
                 gewerkte_dagen=len({d["datum"] for d in van_deze_maand}),
-                verlof_uren=_minuten_naar_uren(samenvatting.get("verlof_minuten") or 0),
                 definitief=True,
                 plusmin_manus=_minuten_naar_uren(plusmin) if plusmin is not None else None,
                 geboortedatum=geboortedatum,
