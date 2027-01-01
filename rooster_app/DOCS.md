@@ -87,7 +87,12 @@ precies op `verlof_opbouw_uren` uit. Standaard is dat 144 uur vanaf
 daarvan. Vóór de startdatum was het loon all-in. Verlof uit die tijd telt
 niet mee, ook niet als een reeks over de startdatum heen loopt.
 
-Het saldo van vandaag is de opbouw tot vandaag min goedgekeurd verlof tot
+Heeft MyManus een maand afgesloten, dan begint de telling bij de verlofstand
+van die maand, en tellen opbouw en verlof daarna erbij. MyManus boekt niet
+elk verlof van je verlofuren af; een deel kan van je plus/min afgaan. Zonder
+die stand zou de app zulke uren twee keer aftrekken.
+
+Zonder afgesloten maand is het saldo van vandaag de opbouw tot vandaag min goedgekeurd verlof tot
 vandaag. Een open aanvraag staat bij aangevraagd en gaat nog niet van dat
 getal af. Afgewezen aanvragen komen niet mee uit MyManus.
 
@@ -199,7 +204,8 @@ voor elk contract, ook zonder vast maandloon. Dat leest de app uit
 `isPresence` en de uurcode van het rooster. Tot die velden opnieuw zijn
 opgehaald, geldt een hele verlofdag uit het verlofboek als terugval, ook
 op zaterdag en zondag. Een uurcode zoals Ziek zonder aanwezigheidsveld
-krijgt ook geen toeslag. Een feestdag met "Niet aanwezig" heeft vaak
+krijgt ook geen toeslag. Een dienst met uurcode P (Productief) is altijd
+werk, ook als MyManus daar "niet aanwezig" bij zet. Een feestdag met "Niet aanwezig" heeft vaak
 geen verlofregel: zonder het aanwezigheidsveld kan die toeslag dan nog
 even blijven staan. Twee verlofrecords voor dezelfde dagen tellen die
 dagen één keer.
@@ -213,8 +219,8 @@ gebruikt een afgesloten maand voor plus/min het veld
 `plusMinusGained` als dat er is. Andere contracten houden plus/min als
 uren plus verlof min het contract. Dat MyManus-cijfer is niet altijd
 gerealiseerde uren min het contract: MyManus kan andere uurcodes meenemen.
-`vacationUsed` is vaak 0, ook in een maand met verlof, omdat het verlof
-al in de gerealiseerde uren zit. Staat de toeslag op omzetten in tijd
+Het verlof dat MyManus afboekt zit al in de gerealiseerde uren.
+`vacationUsed` zegt welk deel dat is, en telt dus niet nog eens mee. Staat de toeslag op omzetten in tijd
 bij vast maandloon, dan telt `compensationGained` mee in plus/min en in
 het saldo, voor afgesloten én geplande maanden. Bij een ander contract
 blijft plus/min zonder die toeslag. Het lopende saldo van MyManus is
@@ -261,11 +267,9 @@ De meegeleverde perioden, die je zelf aanpast:
 Het uurloon staat bewust leeg. Vul het in bij de hulpkracht; de parttime
 periode neemt dat over tot je daar een eigen bedrag neerzet. Of zet bij
 Instellingen een cao-loonschaal en een geboortedatum. De schaal stelt dan
-het uurloon voor zolang het veld leeg is. Tot en met 2026 gaat een
-leeftijdsstap in in de maand van de verjaardag. Vanaf 1 januari 2027
-gelden de nieuwe schaalbedragen, en een leeftijdsstap gaat in op de
-verjaardag zelf. Wisselt het tarief midden in de maand, dan rekent die
-maand met beide bedragen. De geboortedatum blijft in de gegevensmap.
+het uurloon voor zolang het veld leeg is. Een leeftijdsstap gaat in op de
+eerste dag van de maand waarin je jarig bent (cao artikel 7.2.3). Vanaf
+1 januari 2027 gelden de nieuwe schaalbedragen. De geboortedatum blijft in de gegevensmap.
 
 ### Hoe de bedragen zijn opgebouwd
 

@@ -138,7 +138,7 @@ def test_afgesloten_maand_komt_uit_mymanus_en_geplande_uit_het_rooster():
         "van": date(2026, 9, 1),
         "tot": date(2026, 9, 30),
         "jaar": 2026,
-        "gerealiseerd_minuten": 120 * 60,
+        "gerealiseerd_minuten": 130 * 60,
         "compensatie_minuten": 0,
         "plusmin_minuten": 90,
         "verlof_minuten": 10 * 60,
@@ -157,7 +157,10 @@ def test_afgesloten_maand_komt_uit_mymanus_en_geplande_uit_het_rooster():
     dicht = _maand(overzicht, 9)
     open_maand = _maand(overzicht, 10)
     assert dicht.status == "definitief"
+    # Het verlof zit in de gerealiseerde uren en telt niet nog een keer.
     assert dicht.gewerkt == Decimal("130.00")
+    assert dicht.verlof == Decimal("10.00")
+    assert dicht.zonder_verlof == Decimal("120.00")
     # plusMinusGained is 90 minuten, niet gerealiseerd plus verlof min contract.
     assert dicht.plusmin == Decimal("1.50")
     assert dicht.manus_plusmin == Decimal("1.50")
@@ -302,10 +305,12 @@ def test_manus_saldo_blijft_bewaard_zonder_de_ruwe_lijst():
     assert "weeks" not in opgeslagen
     assert opgeslagen["manus_begin_minuten"] == 0
     assert opgeslagen["manus_eind_minuten"] == 300
+    assert opgeslagen["manus_verlof_minuten"] == 900
     opslag.bewaar_samenvatting(opgeslagen)
     terug = opslag.alle_samenvattingen()[0]
     assert terug["manus_begin_minuten"] == 0
     assert terug["manus_eind_minuten"] == 300
+    assert terug["manus_verlof_minuten"] == 900
     assert "balances" not in terug
 
 
@@ -333,6 +338,7 @@ def test_bestaande_database_krijgt_de_saldo_kolommen():
     with opslag.verbinding() as conn:
         conn.execute("ALTER TABLE periodesamenvatting DROP COLUMN manus_begin_minuten")
         conn.execute("ALTER TABLE periodesamenvatting DROP COLUMN manus_eind_minuten")
+        conn.execute("ALTER TABLE periodesamenvatting DROP COLUMN manus_verlof_minuten")
     opslag.init_db()
     opslag.bewaar_samenvatting({
         "periode_id": 7,

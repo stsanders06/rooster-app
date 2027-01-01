@@ -32,14 +32,16 @@
 {% for dag in k.dagen %}
 <section class="paneel" id="dag-{{ dag.nummer }}"{% if dag.nummer != k.gekozen %} hidden{% endif %}>
   <div class="boven"><span>{% if dag.vandaag %}Vandaag, {% endif %}{{ dag.weekdag }} {{ dag.nummer }}</span>{% if dag.uren %}<span>{{ dag.uren|uren_kort }} uur</span>{% endif %}</div>
-  {% if dag.soort == 'aanvraag' %}
-  <p class="groot">Verlof aangevraagd</p>
-  {% elif dag.soort == 'verlof' and dag.verlof %}
-  <p class="groot">{{ dag.verlof[0] }}</p>
+  {% if dag.vrij_om %}
+  <p class="groot">{{ dag.vrij_om }}</p>
+  {% for dienst in dag.diensten %}
+  <p>Stond ingepland {{ dienst.van }}–{{ dienst.tot }}{% if dienst.code %} · {{ dienst.code }}{% endif %}</p>
+  {% endfor %}
   {% else %}
   {% for dienst in dag.diensten %}
   <p class="groot">{{ dienst.van }}–{{ dienst.tot }}</p>
-  <p>{% if dienst.afwezig %}Niet aanwezig{% if dienst.code %}, {{ dienst.code }}{% endif %}{% elif dag.soort == 'weg' %}{{ dienst.code or 'Afwezig' }}{% else %}{{ dienst.plek or 'Dienst' }}{% endif %}{% if dienst.pauze %} · {{ dienst.pauze }} min pauze{% endif %}</p>
+  <p>{{ dienst.plek or 'Dienst' }}{% if dienst.pauze %} · {{ dienst.pauze }} min pauze{% endif %}</p>
+  {% if dienst.afwezig %}<p>In MyManus: niet aanwezig{% if dienst.code %}, {{ dienst.code }}{% endif %}</p>{% endif %}
   {% else %}
   <p class="groot">Vrij</p>
   {% endfor %}

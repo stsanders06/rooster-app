@@ -29,6 +29,11 @@ die dag. Kloktijden op een reeks zijn één periode, van de begintijd op de
 eerste dag tot de eindtijd op de laatste. De dagen ertussen zijn hele
 verlofdagen. Zo staat het ook in de agenda.
 
+Heeft MyManus een maand afgesloten, dan begint de telling bij de verlofstand
+van die maand. MyManus boekt niet elk verlof af: een deel gaat soms van de
+plus- en minuren. Zelf alles vanaf de start tellen trekt die uren dan nog
+een keer van het verlof af.
+
 Dezelfde tijd telt één keer, ook als er twee verlofregels voor zijn. Twee
 losse stukken op één dag tellen allebei.
 """
@@ -76,6 +81,10 @@ class Verlofstand:
     saldo: Decimal
     verwacht: Decimal
     regels: tuple[Verlofregel, ...]
+    # De stand van MyManus waar de telling begint. Opgebouwd en opgenomen
+    # gaan dan over de tijd daarna.
+    begin_dag: date | None = None
+    begin_uren: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -111,6 +120,19 @@ def opbouw_uren(start: date, peildatum: date, uren_per_jaar: Decimal) -> Decimal
     return totaal
 
 
+def laatste_manus_stand(samenvattingen: list[dict]) -> tuple[date, Decimal] | None:
+    """Het einde van de nieuwste afgesloten periode en het verlof op die dag."""
+    standen = [
+        (samenvatting["tot"], samenvatting["manus_verlof_minuten"])
+        for samenvatting in samenvattingen
+        if samenvatting.get("tot") and samenvatting.get("manus_verlof_minuten") is not None
+    ]
+    if not standen:
+        return None
+    dag, minuten = max(standen)
+    return dag, rond_uren(Decimal(str(minuten)) / Decimal(60))
+
+
 def verlofstand(
     peildatum: date,
     *,
@@ -120,6 +142,7 @@ def verlofstand(
     diensten: list[dict],
     bekende_weken: set[date],
     perioden: list[Periode],
+    manus_stand: tuple[date, Decimal] | None = None,
 ) -> Verlofstand:
     """bekende_weken zijn de maandagen van de weken waarvan het weekrooster
     binnen is. Een dienst alleen zegt dat niet: die kan uit de lijst met
@@ -129,6 +152,12 @@ def verlofstand(
         uren_per_jaar = Decimal(str(uren_per_jaar))
     if uren_per_jaar < 0:
         uren_per_jaar = Decimal(0)
+
+    # Een stand van vóór de start hoort bij het all-in contract, en een stand
+    # van na de peildatum zegt niets over die dag.
+    if manus_stand is not None and not start <= manus_stand[0] <= peildatum:
+        manus_stand = None
+    begin_dag, begin_uren = manus_stand or (None, Decimal(0))
 
     diensten = ontdubbel_diensten(diensten)
     rooster = roosterbeeld(diensten, verloven, bekende_weken)
@@ -141,16 +170,19 @@ def verlofstand(
     for verlof, verdeling in _verdeel_verlof(verloven, start, perioden, rooster):
         heel = Decimal(0)
         mee = Decimal(0)
+        verrekend = Decimal(0)
         for dag, uren_dag in verdeling.per_dag.items():
             heel += uren_dag
             if dag <= peildatum:
                 mee += uren_dag
+            if begin_dag is not None and dag <= begin_dag:
+                verrekend += uren_dag
         aangevraagd = bool(verlof.get("aangevraagd"))
         if aangevraagd:
             exact_aangevraagd += mee
             exact_openstaand += heel
         else:
-            exact_opgenomen += mee
+            exact_opgenomen += mee - verrekend
             exact_later += heel - mee
         uren = rond_uren(heel)
         meegeteld = rond_uren(mee)
@@ -168,10 +200,11 @@ def verlofstand(
             )
         )
 
-    opgebouwd = rond_uren(opbouw_uren(start, peildatum, uren_per_jaar))
+    opbouw_start = start if begin_dag is None else begin_dag + timedelta(days=1)
+    opgebouwd = rond_uren(opbouw_uren(opbouw_start, peildatum, uren_per_jaar))
     opgenomen = rond_uren(exact_opgenomen)
     aangevraagd = rond_uren(exact_aangevraagd)
-    saldo = rond_uren(opgebouwd - opgenomen)
+    saldo = rond_uren(begin_uren + opgebouwd - opgenomen)
     return Verlofstand(
         peildatum=peildatum,
         start=start,
@@ -184,6 +217,8 @@ def verlofstand(
         saldo=saldo,
         verwacht=rond_uren(saldo - aangevraagd),
         regels=tuple(regels),
+        begin_dag=begin_dag,
+        begin_uren=begin_uren,
     )
 
 

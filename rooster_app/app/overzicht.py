@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
+from agenda import dienst_is_afwezig
 from datums import (
     dagen_in_maand,
     maand_uit_periodenaam,
@@ -69,11 +70,6 @@ def dienst_is_verlof(dienst: dict) -> bool:
     )
 
 
-def dienst_is_afwezig(dienst: dict) -> bool:
-    aanwezig = dienst.get("aanwezig")
-    return aanwezig is False or aanwezig == 0
-
-
 def _hele_verlofdag(verloven: list[dict], dag: date) -> bool:
     """Een goedgekeurde hele verlofdag, ook in het weekend.
 
@@ -99,7 +95,8 @@ def dienst_krijgt_geen_toeslag(dienst: dict, verloven: list[dict] | None = None)
     """
     if dienst_is_afwezig(dienst) or dienst_is_verlof(dienst):
         return True
-    if dienst.get("aanwezig") is None and verloven and _hele_verlofdag(verloven, dienst["datum"]):
+    # Ook een productieve dienst met 'niet aanwezig' kan onder verlof liggen.
+    if not dienst.get("aanwezig") and verloven and _hele_verlofdag(verloven, dienst["datum"]):
         return True
     return False
 
@@ -377,7 +374,8 @@ def delen_van_maand(
                 verloven,
                 periode,
                 uren_totaal=_minuten_naar_uren(samenvatting.get("gerealiseerd_minuten") or 0),
-                verlof_totaal=_minuten_naar_uren(samenvatting.get("verlof_minuten") or 0),
+                # Het verlof zit al in de gerealiseerde uren.
+                verlof_totaal=Decimal(0),
                 toeslag_totaal=toeslagen,
             )
         return [
@@ -390,7 +388,6 @@ def delen_van_maand(
                 perioden,
                 dagen=dagen,
                 gewerkte_dagen=len({d["datum"] for d in van_deze_maand}),
-                verlof_uren=_minuten_naar_uren(samenvatting.get("verlof_minuten") or 0),
                 definitief=True,
                 plusmin_manus=_minuten_naar_uren(plusmin) if plusmin is not None else None,
                 geboortedatum=geboortedatum,

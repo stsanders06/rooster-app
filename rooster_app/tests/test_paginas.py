@@ -390,7 +390,7 @@ def test_loonschaal_blijft_in_de_gegevens_en_vult_een_leeg_uurloon(client):
         assert "2006-09-18" not in pad.read_text(encoding="utf-8")
 
 
-def test_loonscherm_toont_beide_tarieven_in_de_verjaardagsmaand(client):
+def test_loonscherm_toont_een_tarief_in_de_verjaardagsmaand(client):
     rijen = standaard_periode_dicts()
     opslag.vervang_perioden(rijen)
     opslag.meta_set("geboortedatum", "2006-09-18")
@@ -422,8 +422,8 @@ def test_loonscherm_toont_beide_tarieven_in_de_verjaardagsmaand(client):
         },
     ])
     html = client.get("/loon?maand=2027-09", headers=INGRESS).get_data(as_text=True)
-    assert "wijzigt deze maand" in html
-    assert "13,66" in html
+    assert "wijzigt deze maand" not in html
+    assert "13,66" not in html
     assert "15,61" in html
     januari = client.get("/loon?maand=2027-01", headers=INGRESS).get_data(as_text=True)
     assert "wijzigt deze maand" not in januari

@@ -178,6 +178,7 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
         gebruikersnaam,
         wachtwoord,
         verslag,
+        vandaag,
     )
 
     return verslag
@@ -192,7 +193,7 @@ def _periode_jaren(van: date, tot: date, vandaag: date) -> list[int]:
     return sorted({van.year, tot.year, vandaag.year, vandaag.year - 1})
 
 
-def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtwoord, verslag) -> None:
+def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtwoord, verslag, vandaag) -> None:
     """Bewaar elk afgesloten overzicht één keer, en de nieuwste elke sync.
 
     additionalinfo/agreedperiod-summary bestaat niet: die aanroep is altijd
@@ -213,6 +214,11 @@ def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtw
             payload = _get_opnieuw(client, pad, gebruikersnaam, wachtwoord, opslag)
         except ManusFout as fout:
             if _lege_jaarlijst(fout):
+                continue
+            # Zolang januari loopt, kan er van dat jaar nog niets dicht zijn.
+            # MyManus geeft dan soms een fout in plaats van een lege lijst.
+            if vandaag < date(jaar, 2, 1):
+                log.info("Nog geen afgesloten periodes voor %s (status %s)", jaar, fout.status)
                 continue
             _waarschuw(verslag, f"De afgesloten periodes van {jaar} zijn niet opgehaald.")
             continue
@@ -957,6 +963,25 @@ def balans_uit_lijst(balances) -> tuple[float | None, float | None]:
     return gekozen[1], gekozen[2]
 
 
+def verlofstand_uit_lijst(balances) -> float | None:
+    """Het eindsaldo van je verlof, in minuten. None als het er niet staat.
+
+    Verlof kan over meer potjes verdeeld zijn, zoals wettelijk en
+    bovenwettelijk. Samen zijn ze wat je nog hebt.
+    """
+    if not isinstance(balances, list):
+        return None
+    standen = []
+    for item in balances:
+        if not isinstance(item, dict):
+            continue
+        naam = str(item.get("name") or item.get("description") or "")
+        eind = _minuten_getal(item.get("endBalance"))
+        if eind is not None and _lijkt_verlof(naam) and not _lijkt_plusmin(naam):
+            standen.append(eind)
+    return sum(standen) if standen else None
+
+
 def samenvatting_uit(payload) -> dict | None:
     if not isinstance(payload, dict) or "selectedPeriod" not in payload:
         return None
@@ -964,8 +989,8 @@ def samenvatting_uit(payload) -> dict | None:
     if not isinstance(gekozen, dict):
         return None
     begin, eind = balans_uit_lijst(payload.get("balances"))
-    # realizedHours is wat MyManus als gewerkt ziet. Verlof dat als dienst
-    # op het rooster stond, zit daar al in; vacationUsed is dan 0.
+    # realizedHours is wat MyManus als gewerkt ziet, mét het verlof dat
+    # MyManus afboekt. vacationUsed is het deel daarvan dat verlof is.
     # plusMinusGained is het plus/min van díe maand, niet per se
     # realizedHours min de contracturen: MyManus kan andere uurcodes
     # meenemen. compensationGained is de toeslag zelf, in minuten.
@@ -987,6 +1012,7 @@ def samenvatting_uit(payload) -> dict | None:
         "toeslagen": payload.get("allowances"),
         "manus_begin_minuten": begin,
         "manus_eind_minuten": eind,
+        "manus_verlof_minuten": verlofstand_uit_lijst(payload.get("balances")),
     }
 
 

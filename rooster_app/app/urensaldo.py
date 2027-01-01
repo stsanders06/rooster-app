@@ -415,28 +415,26 @@ def _heeft_inzet(jaar: int, maand: int, perioden, diensten, verloven) -> bool:
 
 
 def _gewerkt_uit_samenvatting(samenvatting: dict) -> Decimal:
-    """Gerealiseerde uren plus verlof. MyManus levert ze apart, allebei in minuten.
+    """De gerealiseerde uren. Verlof dat MyManus afboekt zit daar al in.
 
-    Staat het verlof al in realizedHours, dan is vacationUsed 0 en tellen
-    we het niet nog een keer.
+    vacationUsed zegt alleen welk deel verlof was. Erbij optellen telt een
+    verlofdag dubbel.
     """
     minuten = Decimal(str(samenvatting.get("gerealiseerd_minuten") or 0))
-    minuten += Decimal(str(samenvatting.get("verlof_minuten") or 0))
     return rond_uren(minuten / Decimal(60))
 
 
 def _verlof_uit_samenvatting(samenvatting, jaar, maand, perioden, diensten, verloven) -> Decimal:
     """Het verlof in een afgesloten maand, alleen om te laten zien.
 
-    vacationUsed is vaak 0, omdat het verlof al in de gerealiseerde uren
-    zit. Dan komt het uit de diensten die op de verlofdagen stonden, en
+    Is vacationUsed 0, dan komt het uit de diensten die op de verlofdagen stonden, en
     nooit meer dan er in totaal meetelt.
     """
     from overzicht import dienst_is_opgenomen_verlof
 
     apart = _uren_of_niets(samenvatting.get("verlof_minuten")) or Decimal(0)
     if apart > 0:
-        return apart
+        return min(apart, _gewerkt_uit_samenvatting(samenvatting))
     minuten = 0
     for dienst in diensten:
         dag = dienst["datum"]

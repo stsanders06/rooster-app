@@ -88,7 +88,8 @@ def init_db() -> None:
                 verlof_minuten REAL,
                 toeslagen REAL,
                 manus_begin_minuten REAL,
-                manus_eind_minuten REAL
+                manus_eind_minuten REAL,
+                manus_verlof_minuten REAL
             );
             CREATE TABLE IF NOT EXISTS verlofsaldo (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -253,6 +254,10 @@ def init_db() -> None:
             conn.execute("ALTER TABLE periodesamenvatting ADD COLUMN manus_begin_minuten REAL")
         if "manus_eind_minuten" not in periode_kolommen:
             conn.execute("ALTER TABLE periodesamenvatting ADD COLUMN manus_eind_minuten REAL")
+        # De nieuwste periode wordt elke sync opnieuw opgehaald, dus die
+        # kolom vult zich vanzelf voor de maand die we nodig hebben.
+        if "manus_verlof_minuten" not in periode_kolommen:
+            conn.execute("ALTER TABLE periodesamenvatting ADD COLUMN manus_verlof_minuten REAL")
         # Elke start, niet eenmalig: een sync van vóór deze versie kan de
         # dubbele rijen al hebben gezet, en een latere start moet ze ook
         # weghalen als ze tussendoor terugkomen.
@@ -642,8 +647,8 @@ def bewaar_samenvatting(samenvatting: dict) -> None:
             INSERT INTO periodesamenvatting (
                 periode_id, naam, van, tot, jaar, gerealiseerd_minuten,
                 compensatie_minuten, plusmin_minuten, verlof_minuten, toeslagen,
-                manus_begin_minuten, manus_eind_minuten
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                manus_begin_minuten, manus_eind_minuten, manus_verlof_minuten
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(periode_id) DO UPDATE SET
                 naam = excluded.naam,
                 van = excluded.van,
@@ -655,7 +660,8 @@ def bewaar_samenvatting(samenvatting: dict) -> None:
                 verlof_minuten = excluded.verlof_minuten,
                 toeslagen = excluded.toeslagen,
                 manus_begin_minuten = excluded.manus_begin_minuten,
-                manus_eind_minuten = excluded.manus_eind_minuten
+                manus_eind_minuten = excluded.manus_eind_minuten,
+                manus_verlof_minuten = excluded.manus_verlof_minuten
             """,
             (
                 int(samenvatting["periode_id"]),
@@ -670,6 +676,7 @@ def bewaar_samenvatting(samenvatting: dict) -> None:
                 samenvatting.get("toeslagen"),
                 samenvatting.get("manus_begin_minuten"),
                 samenvatting.get("manus_eind_minuten"),
+                samenvatting.get("manus_verlof_minuten"),
             ),
         )
 
@@ -692,6 +699,7 @@ def alle_samenvattingen() -> list[dict]:
             "toeslagen": rij["toeslagen"],
             "manus_begin_minuten": rij["manus_begin_minuten"],
             "manus_eind_minuten": rij["manus_eind_minuten"],
+            "manus_verlof_minuten": rij["manus_verlof_minuten"],
         })
     return uit
 

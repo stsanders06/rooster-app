@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.14.1
+
+- In januari krijg je geen rode melding meer over afgesloten periodes van
+  het nieuwe jaar. Die zijn er dan nog niet.
+- Op een vrije feestdag, een verlofdag of een dag dat je ziek bent, zegt het
+  maandscherm dat groot. De dienst die ingepland stond, staat er klein onder.
+- Een dienst die MyManus "niet aanwezig" noemt zonder dat het een feestdag,
+  ziekte of verlof is, staat weer gewoon in de kalender. Tik erop om te zien
+  welke code MyManus eraan geeft.
+- Een dienst met uurcode P (Productief) telt altijd als werk, ook voor de
+  toeslag, al staat er "niet aanwezig" bij.
+- Een hoger loon door je verjaardag geldt vanaf de eerste dag van die maand,
+  zoals in de cao staat (artikel 7.2.3). De app rekende vanaf 2027 pas met
+  het hogere loon vanaf de verjaardag zelf.
+- Je verlofsaldo begint bij de stand van de laatste maand die MyManus heeft
+  afgesloten. Verlof dat MyManus van je plus/min aftrok, ging in de app ook
+  nog van je verlof af. Zo leek je verder in de min te staan.
+- Verlof in een afgesloten maand telt niet meer dubbel bij je uren.
+
 ## 1.14.0
 
 - De app heeft een nieuw uiterlijk en een andere opbouw, met drie schermen:

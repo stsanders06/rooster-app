@@ -37,8 +37,9 @@
   <div class="blokkop"><h2>Verlof</h2><span class="getal">{{ verlof.saldo|uren_kort(True) }} u</span></div>
   <p class="sub">{% if weer_nul %}Op nul rond {{ weer_nul.day }} {{ maandnaam(weer_nul.year, weer_nul.month) }}{% elif verlof.saldo < 0 %}Meer opgenomen dan opgebouwd{% else %}Dit kun je nog opnemen{% endif %}</p>
   {{ nulbalk(verlof.saldo, schaal, 'vrij') }}
-  {{ rij('Opgebouwd', verlof.opgebouwd|uren_kort) }}
-  {{ rij('Opgenomen', '−' ~ verlof.opgenomen|uren_kort if verlof.opgenomen else '0') }}
+  {% if verlof.begin_dag %}{{ rij('Stand in MyManus, ' ~ verlof.begin_dag|kort, verlof.begin_uren|uren_kort(True)) }}{% endif %}
+  {{ rij('Opgebouwd' ~ (' daarna' if verlof.begin_dag else ''), verlof.opgebouwd|uren_kort) }}
+  {{ rij('Opgenomen' ~ (' daarna' if verlof.begin_dag else ''), '−' ~ verlof.opgenomen|uren_kort if verlof.opgenomen else '0') }}
   {% if verlof.goedgekeurd_later %}{{ rij('Komt nog, goedgekeurd', '−' ~ verlof.goedgekeurd_later|uren_kort, 'later') }}{% endif %}
   {% if verlof.openstaand %}{{ rij('Aangevraagd', '−' ~ verlof.openstaand|uren_kort, 'later') }}{% endif %}
   <a class="knop secundair" href="{{ url_for('verlof') }}">Al je verlof</a>

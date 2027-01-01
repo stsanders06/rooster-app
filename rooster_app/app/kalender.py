@@ -8,11 +8,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-from agenda import dienst_feestdag_vrij, titel_verlof
+from agenda import dienst_feestdag_vrij, dienst_is_afwezig, titel_verlof
 from datums import WEEKDAGEN, dagen_in_maand, minuten_naar_klok
 from overzicht import (
     _minuten_naar_uren,
-    dienst_is_afwezig,
     dienst_is_opgenomen_verlof,
     dienst_is_verlof,
     ontdubbel_diensten,
@@ -46,10 +45,11 @@ def _soort(diensten: list[dict], verloven: list[dict]) -> tuple[str, str]:
             return "verlof", "verlof"
         if all(dienst_is_verlof(d) for d in diensten):
             return "weg", "ziek"
-        if all(dienst_is_afwezig(d) for d in diensten):
-            return "weg", "afwezig"
     # Een aanvraag is nog geen vrije dag: de dienst blijft dan zichtbaar.
-    werk = [d for d in diensten if not dienst_is_afwezig(d) and not dienst_is_verlof(d)]
+    # "Niet aanwezig" alleen is geen reden om een dienst weg te halen: MyManus
+    # zet dat ook op dagen waarop je wel werkt. Een dienst missen is erger dan
+    # er een te veel zien. De agenda laat hem om dezelfde reden staan.
+    werk = [d for d in diensten if not dienst_feestdag_vrij(d) and not dienst_is_verlof(d)]
     if diensten and not werk:
         return "weg", "afwezig"
     if werk:
@@ -59,6 +59,21 @@ def _soort(diensten: list[dict], verloven: list[dict]) -> tuple[str, str]:
     if hele:
         return "aanvraag", "verlof"
     return "vrij", ""
+
+
+def _vrij_om(soort: str, label: str, verloven: list[dict]) -> str:
+    """De kop van het paneel op een dag waarop je niet werkt.
+
+    De dienst blijft in MyManus staan. Groot in beeld lijkt die op werk.
+    """
+    if soort == "aanvraag":
+        return "Verlof aangevraagd"
+    if soort == "verlof":
+        heel = next((v for v in verloven if not v.get("gedeeltelijk") and not v.get("aangevraagd")), None)
+        return titel_verlof(heel) if heel else {"feest": "Feestdag, vrij"}.get(label, "Verlof")
+    if soort == "weg":
+        return label.capitalize()
+    return ""
 
 
 def _volgende(diensten: list[dict], verloven: list[dict], vandaag: date, nu_minuten: int) -> dict | None:
@@ -98,6 +113,7 @@ def bouw_kalender(
             "weekdag": WEEKDAGEN[dag.weekday()],
             "soort": soort,
             "label": label,
+            "vrij_om": _vrij_om(soort, label, vrij),
             "vandaag": dag == vandaag,
             "diensten": [_dienst(d) for d in van_dag],
             "uren": sum((_minuten_naar_uren(d.get("totaal_minuten") or 0) for d in van_dag), Decimal(0)),
