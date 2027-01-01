@@ -262,11 +262,9 @@ De meegeleverde perioden, die je zelf aanpast:
 Het uurloon staat bewust leeg. Vul het in bij de hulpkracht; de parttime
 periode neemt dat over tot je daar een eigen bedrag neerzet. Of zet bij
 Instellingen een cao-loonschaal en een geboortedatum. De schaal stelt dan
-het uurloon voor zolang het veld leeg is. Tot en met 2026 gaat een
-leeftijdsstap in in de maand van de verjaardag. Vanaf 1 januari 2027
-gelden de nieuwe schaalbedragen, en een leeftijdsstap gaat in op de
-verjaardag zelf. Wisselt het tarief midden in de maand, dan rekent die
-maand met beide bedragen. De geboortedatum blijft in de gegevensmap.
+het uurloon voor zolang het veld leeg is. Een leeftijdsstap gaat in op de
+eerste dag van de maand waarin je jarig bent (cao artikel 7.2.3). Vanaf
+1 januari 2027 gelden de nieuwe schaalbedragen. De geboortedatum blijft in de gegevensmap.
 
 ### Hoe de bedragen zijn opgebouwd
 

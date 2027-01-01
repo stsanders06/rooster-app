@@ -868,7 +868,7 @@ def test_toeslag_in_tijd_haalt_hem_uit_het_bruto_maar_niet_uit_de_waarde():
     assert tijd_deel.toeslag_verdiend == Decimal("9.375")
 
 
-def test_cao_schaal_2_houdt_2026_en_stapt_op_datum_in_2027():
+def test_cao_schaal_2_houdt_2026_en_stapt_op_de_eerste_van_de_verjaardagsmaand():
     from salaris import cao_uurloon, geld
 
     # Verzonnen geboortedatum: 18 september, zodat de 21e verjaardag in 2027
@@ -877,10 +877,12 @@ def test_cao_schaal_2_houdt_2026_en_stapt_op_datum_in_2027():
     assert cao_uurloon(geboren, "2", 2026, 12, 31) == Decimal("12.24")
     assert cao_uurloon(geboren, "2", 2026, 9, 1) == Decimal("12.24")
     assert cao_uurloon(geboren, "2", 2027, 1, 1) == Decimal("13.66")
-    assert cao_uurloon(geboren, "2", 2027, 9, 17) == Decimal("13.66")
+    assert cao_uurloon(geboren, "2", 2027, 8, 31) == Decimal("13.66")
+    assert cao_uurloon(geboren, "2", 2027, 9, 1) == Decimal("15.61")
+    assert cao_uurloon(geboren, "2", 2027, 9, 17) == Decimal("15.61")
     assert cao_uurloon(geboren, "2", 2027, 9, 18) == Decimal("15.61")
     assert cao_uurloon(geboren, "2", 2027, 9, 30) == Decimal("15.61")
-    # Zonder dag blijft 2026 de maandregel: september 2026 is al 20 jaar.
+    # Zonder dag geldt dezelfde maandregel: september 2026 is al 20 jaar.
     assert cao_uurloon(geboren, "2", 2026, 9) == Decimal("12.24")
     assert cao_uurloon(date(2005, 4, 1), "1", 2027, 1, 1) == Decimal("15.29")
     assert cao_uurloon(date(2006, 4, 1), "1", 2027, 1, 1) == Decimal("13.38")
@@ -925,7 +927,7 @@ def test_jaarwisseling_houdt_december_op_het_oude_tarief():
     assert not januari.loon_delen
 
 
-def test_verjaardagsmaand_in_2027_splitst_de_diensten():
+def test_verjaardagsmaand_rekent_de_hele_maand_met_het_nieuwe_loon():
     from overzicht import delen_van_maand
 
     periode = _periode(
@@ -948,18 +950,9 @@ def test_verjaardagsmaand_in_2027_splitst_de_diensten():
         2027, 9, diensten, [], [periode], [],
         geboortedatum=geboren, loonschaal="2",
     )[0]
-    assert len(deel.loon_delen) == 2
-    voor, na = deel.loon_delen
-    assert voor["tot"] == date(2027, 9, 17)
-    assert voor["uurloon"] == Decimal("13.66")
-    assert voor["uren"] == Decimal("8.00")
-    assert voor["salaris"] == geld(Decimal("8") * Decimal("13.66"))
-    assert na["vanaf"] == date(2027, 9, 18)
-    assert na["uurloon"] == Decimal("15.61")
-    assert na["uren"] == Decimal("8.00")
-    assert na["salaris"] == geld(Decimal("8") * Decimal("15.61"))
-    assert deel.salaris == voor["salaris"] + na["salaris"]
+    assert not deel.loon_delen
     assert deel.uurloon == Decimal("15.61")
+    assert deel.salaris == geld(Decimal("16") * Decimal("15.61"))
     # Een ingevuld uurloon blijft het hele jaar hetzelfde.
     vast = _periode(
         geldig_vanaf=date(2026, 10, 1),
@@ -978,7 +971,7 @@ def test_verjaardagsmaand_in_2027_splitst_de_diensten():
     assert eigen.salaris == geld(Decimal("16") * Decimal("12.24"))
 
 
-def test_vast_maandloon_in_de_verjaardagsmaand_gaat_naar_rato():
+def test_vast_maandloon_in_de_verjaardagsmaand_is_helemaal_het_nieuwe_loon():
     from overzicht import delen_van_maand
 
     periode = _periode(
@@ -992,22 +985,15 @@ def test_vast_maandloon_in_de_verjaardagsmaand_gaat_naar_rato():
         toeslag_in_tijd=True,
     )
     geboren = date(2006, 9, 18)
-    # Onder het contract: 17 dagen à 13,66 en 13 dagen à 15,61, samen 130 uur.
     deel = delen_van_maand(
         2027, 9,
         [_dienst(date(2027, 9, 10), 8), _dienst(date(2027, 9, 20), 8)],
         [], [periode], [],
         geboortedatum=geboren, loonschaal="2",
     )[0]
-    voor, na = deel.loon_delen
-    assert voor["dagen"] == 17
-    assert na["dagen"] == 13
-    assert voor["contracturen"] == Decimal("73.67")
-    assert na["contracturen"] == Decimal("56.33")
+    assert not deel.loon_delen
     assert deel.extra_uren == Decimal("0")
-    assert deel.basis_bedrag == geld(
-        Decimal("73.67") * Decimal("13.66") + Decimal("56.33") * Decimal("15.61")
-    )
+    assert deel.basis_bedrag == geld(Decimal("130") * Decimal("15.61"))
     assert deel.salaris == deel.basis_bedrag
 
 

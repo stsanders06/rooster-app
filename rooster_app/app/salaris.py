@@ -350,31 +350,14 @@ def _schalen_op(dag: date) -> tuple[dict, dict, dict]:
     return _SCHAAL_1_2026, _SCHAAL_2_LEEFTIJD_2026, _SCHAAL_2_TREDE_2026
 
 
-def _verjaardag_in_jaar(geboren: date, jaar: int) -> date:
-    try:
-        return date(jaar, geboren.month, geboren.day)
-    except ValueError:
-        # 29 februari bestaat niet elk jaar. Dan telt 28 februari als de dag.
-        return date(jaar, 2, 28)
+def _leeftijd_voor_cao(geboortedatum: date, jaar: int, maand: int) -> int:
+    """Leeftijd waarmee de schaal rekent: die van de hele verjaardagsmaand.
 
-
-def _leeftijd_voor_cao(geboortedatum: date, jaar: int, maand: int, dag: int | None) -> int:
-    """Leeftijd waarmee de schaal rekent.
-
-    Tot en met 2026 telt de hele maand van de verjaardag, zoals de eerdere
-    maanden al deden. Vanaf 2027 telt de dag zelf, zodat een verjaardag
-    midden in de maand de dagen ervoor op het oude tarief laat.
+    Cao artikel 7.2.3: de verhoging gaat in op de eerste dag van de
+    betalingsperiode waarin je jarig bent. Die periode is hier een maand.
     """
-    peil = date(jaar, maand, dag or 1)
-    if dag is None or peil < INGANG_CAO_2027:
-        leeftijd = jaar - geboortedatum.year
-        if maand < geboortedatum.month:
-            leeftijd -= 1
-        return leeftijd
     leeftijd = jaar - geboortedatum.year
-    if peil < _verjaardag_in_jaar(geboortedatum, jaar):
-        leeftijd -= 1
-    return leeftijd
+    return leeftijd - 1 if maand < geboortedatum.month else leeftijd
 
 
 def cao_uurloon(
@@ -386,8 +369,7 @@ def cao_uurloon(
 ) -> Decimal | None:
     """Uurloon uit de schaal voor deze kalendermaand, of voor één dag.
 
-    Zonder dag blijft de leeftijdsstap tot en met 2026 de hele maand van
-    de verjaardag. Met een dag vanaf 2027 telt die dag. Na 21 jaar telt
+    Een leeftijdsstap geldt de hele maand van de verjaardag. Na 21 jaar telt
     schaal 2 functiejaren, met trede 3 als plafond. Schaal 1 heeft geen
     treden. De tabel volgt de datum: tot 2027 die van juli 2026, daarna
     die van 1 januari 2027.
@@ -396,7 +378,7 @@ def cao_uurloon(
         return None
     peil = date(jaar, maand, dag or 1)
     schaal_1, schaal_2_leeftijd, schaal_2_trede = _schalen_op(peil)
-    leeftijd = _leeftijd_voor_cao(geboortedatum, jaar, maand, dag)
+    leeftijd = _leeftijd_voor_cao(geboortedatum, jaar, maand)
     if schaal == "1":
         if leeftijd < 19:
             return None
@@ -435,7 +417,7 @@ def uurloon_voor_maand(
     """Ingevuld uurloon wint. Anders de schaal, en pas daarna de vorige periode.
 
     Zonder dag, vanaf 2027, geldt het tarief van de laatste dag van de
-    maand. Een gemengde maand splitst het overzicht zelf per dag.
+    maand, zodat een nieuwe schaaltabel niet te laat ingaat.
     """
     if periode.uurloon is not None:
         return periode.uurloon, "periode"

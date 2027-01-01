@@ -11,6 +11,9 @@
   welke code MyManus eraan geeft.
 - Een dienst met uurcode P (Productief) telt altijd als werk, ook voor de
   toeslag, al staat er "niet aanwezig" bij.
+- Een hoger loon door je verjaardag geldt vanaf de eerste dag van die maand,
+  zoals in de cao staat (artikel 7.2.3). De app rekende vanaf 2027 pas met
+  het hogere loon vanaf de verjaardag zelf.
 
 ## 1.14.0
 
