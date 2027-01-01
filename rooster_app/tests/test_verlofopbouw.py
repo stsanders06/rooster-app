@@ -6,7 +6,7 @@ opgenomen min aangevraagd tot de gekozen datum.
 """
 import json
 import pathlib
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import opslag
@@ -617,6 +617,8 @@ def _pagina(client, query=""):
 
 def test_verlofpagina_toont_negatief_saldo_en_saldo_op_datum(client, monkeypatch):
     monkeypatch.setattr("main.vandaag", lambda: date(2026, 10, 12))
+    # Beide klokken vast: anders klopt deze test alleen in 2026.
+    monkeypatch.setattr("main.nu", lambda: datetime(2026, 10, 12, 12, 0))
     opslag.vervang_verlof_van_jaren([2026], [
         {
             "van": date(2026, 10, 5),

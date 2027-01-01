@@ -1350,3 +1350,20 @@ def test_storing_in_een_latere_week_die_er_al_was_geeft_een_melding(monkeypatch)
     nep = _WeekFout({(2026, 46): ManusFout("MyManus antwoordde met een fout (500).", 500)})
     verslag = synchroniseer(nep, opslag, date(2026, 10, 10), pauze=0, weken=[(2026, 45), (2026, 46)])
     assert [regel[:7] for regel in verslag["waarschuwingen"]] == ["Week 46"]
+
+
+@pytest.mark.parametrize("vandaag, melding", [
+    (date(2027, 1, 31), []),
+    (date(2027, 2, 1), ["De afgesloten periodes van 2027 zijn niet opgehaald."]),
+])
+def test_nieuw_jaar_zonder_afgesloten_maand_geeft_geen_melding(monkeypatch, client, vandaag, melding):
+    """In januari is er nog niets dicht; daarna is een fout wel een storing."""
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+    december = _periode(9004, "december 2026", date(2026, 12, 1), date(2026, 12, 31))
+    nep = PeriodesNep(
+        lijsten={2026: [december], 2027: ManusFout("storing", 500)},
+        samenvattingen={9004: _samenvatting(9004, "december 2026", date(2026, 12, 1), date(2026, 12, 31), 80 * 60)},
+        laatste=december,
+    )
+    verslag = synchroniseer(nep, opslag, vandaag, pauze=0, weken=[(2027, 4)])
+    assert [w for w in verslag["waarschuwingen"] if "periodes van" in w] == melding

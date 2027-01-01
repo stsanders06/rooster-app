@@ -70,7 +70,7 @@ def test_verlof_voor_een_deel_van_de_dag_laat_de_dienst_staan():
     assert kalender["dagen"][4]["verlof"]
 
 
-def test_ziek_en_afwezig_zijn_geen_werkdag():
+def test_ziek_is_geen_werkdag_maar_alleen_niet_aanwezig_wel():
     kalender = _kalender([
         _dienst(date(2026, 10, 5), uurcode_naam="Ziek"),
         _dienst(date(2026, 10, 6), aanwezig=False),
@@ -79,8 +79,8 @@ def test_ziek_en_afwezig_zijn_geen_werkdag():
         _dienst(date(2026, 10, 8), 780, 1020, aanwezig=False),
     ])
     assert _soort(kalender, 5) == ("weg", "ziek")
-    assert _soort(kalender, 6) == ("weg", "afwezig")
-    assert _soort(kalender, 8) == ("weg", "afwezig")
+    assert _soort(kalender, 6) == ("vroeg", "9:00")
+    assert _soort(kalender, 8) == ("laat", "13:00")
 
 
 def test_volgende_dienst_slaat_voorbij_en_verlof_over():
@@ -139,3 +139,20 @@ def test_korte_uren_en_ronde_euros():
     assert filters["uren_kort"](Decimal("0")) == "0"
     assert filters["euro_rond"](Decimal("1852.90")) == "€ 1.853"
     assert filters["euro_rond"](Decimal("-0.60")) == "−€ 1"
+
+
+def test_vrije_feestdag_toont_geen_dienst_als_werk(client, monkeypatch):
+    monkeypatch.setattr("main.nu", lambda: datetime(2027, 1, 1, 10, 0, tzinfo=AMSTERDAM))
+    feestdag = date(2027, 1, 1)
+    maandag = date(2026, 12, 28)
+    opslag.vervang_week(maandag, maandag + timedelta(days=6), [
+        _dienst(feestdag, 780, 1260, aanwezig=False, uurcode="FT", uurcode_naam="Feestdag"),
+        _dienst(date(2027, 1, 2), aanwezig=False, uurcode_naam="Anders"),
+    ])
+    html = client.get("/", headers=INGRESS).get_data(as_text=True)
+    assert '<p class="groot">Feestdag, vrij</p>' in html
+    assert "Stond ingepland 13:00–21:00 · Feestdag" in html
+    assert '<p class="groot">13:00–21:00</p>' not in html
+    # Geen feestdag, ziekte of verlof: dan blijft het een dienst.
+    assert '<p class="groot">09:00–17:00</p>' in html
+    assert "In MyManus: niet aanwezig, Anders" in html

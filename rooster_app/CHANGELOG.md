@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.14.1
+
+- In januari krijg je geen rode melding meer over afgesloten periodes van
+  het nieuwe jaar. Die zijn er dan nog niet.
+- Op een vrije feestdag, een verlofdag of een dag dat je ziek bent, zegt het
+  maandscherm dat groot. De dienst die ingepland stond, staat er klein onder.
+- Een dienst die MyManus "niet aanwezig" noemt zonder dat het een feestdag,
+  ziekte of verlof is, staat weer gewoon in de kalender. Tik erop om te zien
+  welke code MyManus eraan geeft.
+
 ## 1.14.0
 
 - De app heeft een nieuw uiterlijk en een andere opbouw, met drie schermen:

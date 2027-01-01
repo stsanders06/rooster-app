@@ -178,6 +178,7 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
         gebruikersnaam,
         wachtwoord,
         verslag,
+        vandaag,
     )
 
     return verslag
@@ -192,7 +193,7 @@ def _periode_jaren(van: date, tot: date, vandaag: date) -> list[int]:
     return sorted({van.year, tot.year, vandaag.year, vandaag.year - 1})
 
 
-def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtwoord, verslag) -> None:
+def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtwoord, verslag, vandaag) -> None:
     """Bewaar elk afgesloten overzicht één keer, en de nieuwste elke sync.
 
     additionalinfo/agreedperiod-summary bestaat niet: die aanroep is altijd
@@ -213,6 +214,11 @@ def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtw
             payload = _get_opnieuw(client, pad, gebruikersnaam, wachtwoord, opslag)
         except ManusFout as fout:
             if _lege_jaarlijst(fout):
+                continue
+            # Zolang januari loopt, kan er van dat jaar nog niets dicht zijn.
+            # MyManus geeft dan soms een fout in plaats van een lege lijst.
+            if vandaag < date(jaar, 2, 1):
+                log.info("Nog geen afgesloten periodes voor %s (status %s)", jaar, fout.status)
                 continue
             _waarschuw(verslag, f"De afgesloten periodes van {jaar} zijn niet opgehaald.")
             continue
