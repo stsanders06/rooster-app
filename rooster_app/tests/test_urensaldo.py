@@ -4,6 +4,7 @@ Het uurloon is 15, verzonnen. De tests controleren de formule: contracturen
 naar rato, afgesloten maanden uit de samenvatting, de rest uit het rooster,
 en een jaar dat weer op nul begint.
 """
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -767,3 +768,25 @@ def test_verlofsaldo_staat_er_ook_zonder_vast_maandloon(client):
     html = client.get("/saldo", headers=INGRESS).get_data(as_text=True)
     assert "geen contract met vast maandloon" in html
     assert "<h2>Verlof</h2>" in html
+
+
+def test_jaarsaldo_telt_geen_afrondingen_op():
+    """9:22,5 toeslag in een dichte maand en 8:52,5 in een geplande is samen rond."""
+    periode = _vast(date(2026, 10, 1))
+    periode = replace(periode, toeslag_in_tijd=True)
+    # 17,75 uur op zondagen geeft 8,875 uur toeslag in november.
+    diensten = [
+        _dienst(date(2026, 11, 1), 10 * 60, "zondag-1"),
+        _dienst(date(2026, 11, 8), 465, "zondag-2"),
+    ]
+    overzicht = _overzicht([periode], diensten=diensten, samenvattingen=[{
+        "periode_id": 1, "naam": "oktober 2026",
+        "van": date(2026, 10, 1), "tot": date(2026, 10, 31), "jaar": 2026,
+        "gerealiseerd_minuten": 130 * 60, "compensatie_minuten": 562.5,
+        "plusmin_minuten": 0, "verlof_minuten": 0, "toeslagen": 0,
+    }])
+    november = _maand(overzicht, 11)
+    assert november.toeslag_uren == Decimal("8.875")
+    assert november.manus_verschil == 0
+    assert overzicht.opbouw.manus_verschil == 0
+    assert overzicht.opbouw.saldo == Decimal("9.375") + Decimal("17.75") - Decimal("130") + Decimal("8.875")

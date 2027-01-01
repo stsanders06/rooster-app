@@ -42,7 +42,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import laatste_manus_stand, verlofstand
 
-VERSIE = "1.14.1"
+VERSIE = "1.14.2"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 

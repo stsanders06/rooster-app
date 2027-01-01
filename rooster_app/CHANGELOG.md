@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.2
+
+- Saldo telt geen afrondingen meer op. Daardoor stond er bij een geplande
+  maand soms "Verschil met MyManus +0,01", terwijl er geen verschil was.
+
 ## 1.14.1
 
 - In januari krijg je geen rode melding meer over afgesloten periodes van

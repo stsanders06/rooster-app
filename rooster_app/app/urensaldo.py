@@ -87,7 +87,8 @@ class Maandregel:
     @property
     def manus_verschil(self) -> Decimal:
         """Wat MyManus anders telt dan gewerkt plus verlof min contract."""
-        if self.plusmin is None:
+        # Een geplande maand rekenen we zelf uit, dus daar is geen verschil.
+        if self.plusmin is None or self.status != "definitief":
             return Decimal(0)
         eigen = self.gewerkt - self.contracturen + (self.toeslag_uren or Decimal(0))
         return rond_uren(self.plusmin - eigen)
@@ -155,7 +156,7 @@ class Jaarsaldo:
         toeslag = som(rij.toeslag_uren or Decimal(0) for rij in mee)
         saldo = mee[-1].cumulatief
         # Als restpost, zodat de regels op het scherm precies optellen.
-        verschil = saldo - (gewerkt + verlof - contract + toeslag)
+        verschil = rond_uren(saldo - (gewerkt + verlof - contract + toeslag))
         return Opbouw(gewerkt, verlof, contract, toeslag, verschil, saldo)
 
     def regel_voor(self, maand: int) -> Saldoregel | None:
@@ -275,7 +276,7 @@ def jaarsaldo(
     for rij in ruw:
         cumulatief = None
         if rij.plusmin is not None:
-            lopend = rond_uren(lopend + rij.plusmin)
+            lopend += rij.plusmin
             cumulatief = lopend
         maanden.append(replace(rij, cumulatief=cumulatief))
 
@@ -516,7 +517,9 @@ def _plusmin_van_maand(gewerkt, contracturen, toeslag, samenvatting) -> Decimal:
         basis = Decimal(str(samenvatting["plusmin_minuten"])) / Decimal(60)
     else:
         basis = gewerkt - contracturen
-    return rond_uren(basis + toeslag)
+    # Niet afronden: dat gebeurt op het scherm. Anders telt het jaarsaldo de
+    # afrondingen van elke maand op en lijkt er een verschil te zijn.
+    return basis + toeslag
 
 
 def _toeslag_naar_saldo(perioden, jaar, maand) -> bool:
