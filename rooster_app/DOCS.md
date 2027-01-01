@@ -199,7 +199,8 @@ voor elk contract, ook zonder vast maandloon. Dat leest de app uit
 `isPresence` en de uurcode van het rooster. Tot die velden opnieuw zijn
 opgehaald, geldt een hele verlofdag uit het verlofboek als terugval, ook
 op zaterdag en zondag. Een uurcode zoals Ziek zonder aanwezigheidsveld
-krijgt ook geen toeslag. Een feestdag met "Niet aanwezig" heeft vaak
+krijgt ook geen toeslag. Een dienst met uurcode P (Productief) is altijd
+werk, ook als MyManus daar "niet aanwezig" bij zet. Een feestdag met "Niet aanwezig" heeft vaak
 geen verlofregel: zonder het aanwezigheidsveld kan die toeslag dan nog
 even blijven staan. Twee verlofrecords voor dezelfde dagen tellen die
 dagen één keer.

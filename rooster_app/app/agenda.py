@@ -157,9 +157,17 @@ def titel_verlof_agenda(verlof: dict) -> str:
     return _met_aanvraag(f"{minuten_naar_klok(int(eind))} - verlof", verlof)
 
 
-def _aanwezig_nee(dienst: dict) -> bool:
+def dienst_is_afwezig(dienst: dict) -> bool:
+    """MyManus zegt 'niet aanwezig' en de uurcode spreekt dat niet tegen.
+
+    MyManus zet dat veld soms ook uit bij een gewone dienst met uurcode P
+    (Productief). Dat is werk: een vrije dag heeft een eigen code, zoals FT.
+    """
     waarde = dienst.get("aanwezig")
-    return waarde is False or waarde == 0
+    if waarde is None or waarde:
+        return False
+    code = (dienst.get("uurcode") or "").strip().upper()
+    return code != "P" and "productief" not in (dienst.get("uurcode_naam") or "").lower()
 
 
 def dienst_feestdag_vrij(dienst: dict) -> bool:
@@ -168,7 +176,7 @@ def dienst_feestdag_vrij(dienst: dict) -> bool:
     Zonder aanwezigheidsveld, tot de volgende sync, blijft de oude dienst
     staan. De uurcode of de cao-datum herkent de feestdag.
     """
-    if not _aanwezig_nee(dienst):
+    if not dienst_is_afwezig(dienst):
         return False
     tekst = f"{dienst.get('uurcode') or ''} {dienst.get('uurcode_naam') or ''}".lower()
     if "feestdag" in tekst or (dienst.get("uurcode") or "").strip().upper() == "FT":

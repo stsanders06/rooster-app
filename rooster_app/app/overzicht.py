@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
+from agenda import dienst_is_afwezig
 from datums import (
     dagen_in_maand,
     maand_uit_periodenaam,
@@ -69,11 +70,6 @@ def dienst_is_verlof(dienst: dict) -> bool:
     )
 
 
-def dienst_is_afwezig(dienst: dict) -> bool:
-    aanwezig = dienst.get("aanwezig")
-    return aanwezig is False or aanwezig == 0
-
-
 def _hele_verlofdag(verloven: list[dict], dag: date) -> bool:
     """Een goedgekeurde hele verlofdag, ook in het weekend.
 
@@ -99,7 +95,8 @@ def dienst_krijgt_geen_toeslag(dienst: dict, verloven: list[dict] | None = None)
     """
     if dienst_is_afwezig(dienst) or dienst_is_verlof(dienst):
         return True
-    if dienst.get("aanwezig") is None and verloven and _hele_verlofdag(verloven, dienst["datum"]):
+    # Ook een productieve dienst met 'niet aanwezig' kan onder verlof liggen.
+    if not dienst.get("aanwezig") and verloven and _hele_verlofdag(verloven, dienst["datum"]):
         return True
     return False
 

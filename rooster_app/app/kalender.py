@@ -8,11 +8,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-from agenda import dienst_feestdag_vrij, titel_verlof
+from agenda import dienst_feestdag_vrij, dienst_is_afwezig, titel_verlof
 from datums import WEEKDAGEN, dagen_in_maand, minuten_naar_klok
 from overzicht import (
     _minuten_naar_uren,
-    dienst_is_afwezig,
     dienst_is_opgenomen_verlof,
     dienst_is_verlof,
     ontdubbel_diensten,

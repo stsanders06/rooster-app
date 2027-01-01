@@ -5,6 +5,8 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import opslag
+from agenda import dienst_feestdag_vrij, dienst_is_afwezig
+from overzicht import dienst_krijgt_geen_toeslag
 from kalender import bouw_kalender
 from main import AMSTERDAM
 
@@ -156,3 +158,21 @@ def test_vrije_feestdag_toont_geen_dienst_als_werk(client, monkeypatch):
     # Geen feestdag, ziekte of verlof: dan blijft het een dienst.
     assert '<p class="groot">09:00–17:00</p>' in html
     assert "In MyManus: niet aanwezig, Anders" in html
+
+
+def test_productieve_dienst_is_werk_ook_als_mymanus_niet_aanwezig_zegt():
+    zaterdag = date(2027, 1, 2)
+    dienst = _dienst(zaterdag, aanwezig=False, uurcode="P", uurcode_naam="P (N) Productief")
+    assert not dienst_is_afwezig(dienst)
+    assert not dienst_krijgt_geen_toeslag(dienst, [])
+    # Onder een hele verlofdag blijft dezelfde dienst verlof.
+    assert dienst_krijgt_geen_toeslag(dienst, [_verlof(zaterdag, zaterdag)])
+    # Een andere code met 'niet aanwezig' houdt geen recht op toeslag.
+    vrij = _dienst(zaterdag, aanwezig=False, uurcode="FT", uurcode_naam="Feestdag")
+    assert dienst_krijgt_geen_toeslag(vrij, [])
+
+
+def test_productieve_dienst_op_een_feestdag_is_geen_vrije_dag():
+    feestdag = date(2027, 1, 1)
+    assert not dienst_feestdag_vrij(_dienst(feestdag, aanwezig=False, uurcode="P"))
+    assert dienst_feestdag_vrij(_dienst(feestdag, aanwezig=False, uurcode="FT"))

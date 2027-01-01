@@ -9,6 +9,8 @@
 - Een dienst die MyManus "niet aanwezig" noemt zonder dat het een feestdag,
   ziekte of verlof is, staat weer gewoon in de kalender. Tik erop om te zien
   welke code MyManus eraan geeft.
+- Een dienst met uurcode P (Productief) telt altijd als werk, ook voor de
+  toeslag, al staat er "niet aanwezig" bij.
 
 ## 1.14.0
 
